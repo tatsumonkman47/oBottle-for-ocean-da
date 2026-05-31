@@ -2,19 +2,21 @@
 # oBottle-for-DA
 
 **Ocean-in-a-bottle for data assimilation.** A focused, collaborator-ready
-toolkit for training EDM diffusion models of the ocean surface — sea-surface
-height (SSH) + temperature (SST), from the llc4320 simulation.
+toolkit for (1) training EDM diffusion models of the ocean surface — sea-surface
+height (SSH) + temperature (SST), from the llc4320 simulation — and (2) running
+score-based data assimilation against them.
 
 This is a trimmed spin-off of an ocean-DA research fork of NVIDIA's
 [cBottle](https://github.com/NVlabs/cBottle). The atmospheric / HealPix
 super-resolution surface of cBottle is intentionally omitted; what remains is the
-EDM/SongUNet backbone plus the ocean training code. The vendored core retains its
-original `cbottle` import name and NVIDIA Apache-2.0 notices.
+EDM/SongUNet backbone plus the ocean training and inference code. The vendored
+core retains its original `cbottle` import name and NVIDIA Apache-2.0 notices.
 
-> **Data assimilation:** the score-based DA methods (windowed MultiDiffusion +
-> MMPS and the classic MultiDiffusion+SDA baseline) are an active research branch
-> and are **not** included here yet. This repo currently covers training only;
-> the DA toolkit will be folded in once it stabilizes.
+> **Scope note:** this repo includes the **score-based SDA** path
+> (`ocean_inference`: an [azula](https://github.com/probabilists/azula)-based
+> denoiser bridge with MMPS / DDIM samplers and OSSE observations). The
+> **windowed MultiDiffusion + MMPS** method is a separate active research branch
+> and is intentionally **not** included here yet.
 
 ## Layout
 
@@ -24,9 +26,13 @@ src/
                     domain, loss, diffusion samplers, distributed utils, and the
                     llc4320 ocean dataset loader.
   ocean_diffusion/  Training package: build_model, Config, dataset adapters, helpers.
+  ocean_inference/  Score-based data assimilation on trained checkpoints (azula):
+                    load_checkpoint, EDMPrecondDenoiser, MMPS/DDIM samplers,
+                    run_inference, OSSE observations, and obs-tile resampling.
 examples/
   train/            train_ocean_diffusion.py (+ SLURM wrapper, submit_chain.sh) and
                     config/ experiment YAMLs.
+  notebooks/        Example notebooks: data loading, SDA, and a training demo.
 docs/               Ocean-training notes (docs/ocean-training.md).
 ```
 
@@ -40,7 +46,9 @@ without build isolation:
 pip install torch
 pip install setuptools wheel
 pip install --no-build-isolation https://github.com/NVlabs/earth2grid/archive/main.tar.gz
-pip install -e .                 # installs cbottle + ocean_diffusion
+pip install -e .                 # installs cbottle + ocean_diffusion + ocean_inference
+pip install -e '.[resampling]'   # optional: pyresample, for obs-tile resampling
+pip install -e '.[notebooks]'    # optional: jupyter/matplotlib/cmocean/xrft/dask for the example notebooks
 ```
 
 > **NYU Greene / Singularity users:** the runtime lives inside a Singularity
@@ -82,6 +90,38 @@ Config loading order (later wins): dataclass defaults
 | `experiment_vanilla_no_calendar.yaml` | Vanilla model with **all** time-of-year conditioning removed. |
 | `experiment_perframe_adagn*.yaml` | Per-frame adaGN conditioning (incl. fixed-stride SSH-only controls). |
 | `experiment_nonuniform_offsets_spanlabel*.yaml` | Flagship: non-uniform per-frame time offsets + span label. |
+
+## Data assimilation (`ocean_inference`)
+
+Score-based DA runs against a trained checkpoint and is built on
+[azula](https://github.com/probabilists/azula). The core flow:
+
+```python
+import torch
+from ocean_inference import load_checkpoint, build_osse_observation, build_sampler, run_inference
+
+device = torch.device("cuda")
+net, cfg = load_checkpoint("/path/to/checkpoints/checkpoint_latest.pt", device=device)
+# ... build an OSSE observation (truth + mask + noise) and a sampler (MMPS/DDIM),
+#     then run_inference(...) to draw an assimilated ensemble. See the notebooks.
+```
+
+`ocean_inference` also bundles observation-tile resampling
+(`ocean_inference.resampling` / `nadir_resampling` / `swot_resampling`, install the
+`[resampling]` extra) to project raw L3/L4 products onto the local 4-km AEQD tile
+that matches the training patches.
+
+## Example notebooks (`examples/notebooks/`)
+
+Install the `[notebooks]` extra first. Set `REPO` and your data/checkpoint paths in
+each notebook's first cell (outputs were cleared to keep the repo small).
+
+| Notebook | What it shows |
+|----------|---------------|
+| `train_ocean_diffusion_demo.ipynb` | Minimal, data-free EDM training step (runs on CPU). |
+| `try_to_pull_llc4320_data.ipynb` | Loading llc4320 zarr + resampling obs (SWOT/nadir) onto a local tile. |
+| `sda_test.ipynb` | Score-based DA on a checkpoint: build OSSE obs → `run_inference` → PSD diagnostics. |
+| `sda_adagn.ipynb` | SDA across the per-frame adaGN checkpoints, with the reference-SDA variants. |
 
 ## Lint & formatting
 
