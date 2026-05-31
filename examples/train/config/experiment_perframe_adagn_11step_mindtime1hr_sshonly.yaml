@@ -1,0 +1,74 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+# Per-frame adaGN + 32x32 temporal attention, T=11, min_dtime=1 h, SSH ONLY.
+#
+# Single-variable variant of experiment_perframe_adagn_11step_mindtime1hr.yaml:
+# the SST channel is dropped from both inputs and outputs, so the model
+# learns a 1-channel (SSH) denoiser instead of 2-channel (SSH, SST).
+#
+# Architecture is otherwise identical (per-frame adaGN, temporal attention
+# at 16x32 and 32x32, model_channels=96, T=11, min_dtime=1 h).
+#
+# Run with:
+#   bash submit_chain.sh 5 "" \
+#       "config=config/experiment_perframe_adagn_11step_mindtime1hr_sshonly.yaml" \
+#       outputs/pointers/perframe_adagn_11step_mindtime1hr_sshonly.txt
+
+# -- Wandb --
+wandb_project: ocean-diffusion-adagn
+
+# ── Training ──
+# Dropping SST saves only ~target-tensor + final-conv-layer memory; the
+# bulk of activations live in interior UNet features whose width is set
+# by model_channels, not num_channels.  Expect ~5-10% headroom over the
+# 2-channel batch_size=60.  Start at 64 and bump if nvidia-smi shows
+# spare memory (or tune down if OOM).
+batch_size: 60
+
+seed: 42
+
+# ── Channels ──
+# num_channels is also auto-overridden by train_ocean_diffusion.py from
+# len(outfields), but set it here for clarity / config snapshots.
+num_channels: 1
+
+# ── Frame scheduling ──
+time_length: 11
+time_sampling_mode: nonuniform_offsets
+nonuniform_minimum_offset_hours: 1
+nonuniform_max_span_hours: 336.0
+
+# ── Architecture ──
+model_channels: 96
+temporal_offset_channels: 32
+upsample_temporal_attn: true
+use_per_frame_adagn: true
+temporal_attn_resolutions: [16, 32]
+span_label_channels: 0
+
+use_conflict_free_grad: false
+
+# ── Data: SSH only (drop SST) ──
+infields:
+  - FULL_PACIFIC_zarr_llc4320_SSH_minus_300km_filtered_fullt
+outfields:
+  - FULL_PACIFIC_zarr_llc4320_SSH_minus_300km_filtered_fullt
+in_mask_list:  ["None"]
+out_mask_list: ["None"]
+in_transform_list:  [std_ssh_norm]
+out_transform_list: [std_ssh_norm]
+
+experiment_name: experiment_perframe_adagn_11step_mindtime1hr_sshonly
+wandb_name: experiment_perframe_adagn_11step_mindtime1hr_sshonly

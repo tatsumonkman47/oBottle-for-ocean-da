@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+# Simple BASE method: fixed time step, NO per-frame adaGN conditioning.
+#
+# This is the plainest temporal model and the natural starting point for a new
+# project. Every sample uses a single fixed stride (all T frames equally spaced),
+# and the residual blocks are spacing-blind (no per-frame adaGN). It is the
+# control against which the adaGN / non-uniform-offset experiments are measured.
+#
+# Conditioning that stays ON (inherited from default.yaml): the spatial condition
+# channels, the global calendar (time-of-year) embedding, and the temporal-offset
+# channels (which are constant within a fixed-stride sample). To strip the
+# time-of-year conditioning as well, see experiment_vanilla_no_calendar.yaml.
+#
+# Run with:
+#   bash submit_chain.sh 5 "" \
+#       "config=config/experiment_fixedstride_base.yaml" \
+#       outputs/pointers/experiment_fixedstride_base.txt
+
+# ── Training ──
+seed: 42
+
+# ── Frame scheduling: FIXED uniform stride ──
+time_length: 5
+time_sampling_mode: uniform_stride
+# Single-element choices => every sample uses a 12 h stride; 5 frames span 48 h.
+llc_dtime_choices: [12]
+
+# ── Conditioning: plain baseline ──
+use_per_frame_adagn: false    # spacing-blind conv stack (the "base" in base method)
+span_label_channels: 0        # no global window-span label
+temporal_attn_resolutions: [16]
+
+# ── Architecture (default-sized) ──
+model_channels: 64
+
+experiment_name: experiment_fixedstride_base
+wandb_name: experiment_fixedstride_base

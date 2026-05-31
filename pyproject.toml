@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "obottle-for-da"
+version = "0.1.0"
+description = "Ocean-in-a-bottle for data assimilation: EDM diffusion training of the ocean surface (SSH/SST, llc4320). Derived from NVIDIA cBottle."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+    { name = "Tatsu M", email = "tm3076@nyu.edu" },
+]
+license = { text = "Apache-2.0" }
+dependencies = [
+    "torch",
+    "numpy",
+    "scipy",
+    "xarray",
+    "zarr",
+    "netCDF4",
+    "omegaconf",
+    "einops",
+    "fsspec",
+    "tqdm",
+    # Required by the vendored cBottle core (cbottle.domain, cbottle.models.networks)
+    # for HealPix grid projections. Install with --no-build-isolation; see README.
+    "earth2grid",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+cbottle = ["py.typed", "ocean_datasets/data/*.nc"]
+
+[tool.ruff]
+line-length = 88

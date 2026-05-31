@@ -1,0 +1,51 @@
+# Run artifacts
+outputs/
+outputs_old/
+logs/
+wandb/
+*.out
+*.err
+examples/**/outputs/
+examples/**/logs/
+examples/**/wandb/
+
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+*.egg
+.eggs/
+MANIFEST
+
+# Unit test / coverage reports
+.pytest_cache/
+.cache
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+
+# ruff / mypy
+.ruff_cache/
+.mypy_cache/
+.dmypy.json
+
+# Editors
+.vscode/
+.idea/

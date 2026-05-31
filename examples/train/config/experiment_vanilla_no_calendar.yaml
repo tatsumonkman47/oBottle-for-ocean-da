@@ -1,0 +1,56 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+# VANILLA method: drop ALL extra time-of-year conditioning.
+#
+# The leanest config for simply recreating SSH/SST time series. It removes the
+# calendar (time-of-year) embedding entirely, so the model has no notion of
+# season / day-of-year and learns the dynamics purely from the input frames.
+# Useful as a "does the temporal model work at all, with no auxiliary tags?"
+# reference, and as a contrast to the calendar-conditioned default.
+#
+# Knobs that turn conditioning OFF (delta vs experiment_fixedstride_base.yaml):
+#   calendar_embed_channels: 0  -> no sinusoidal second-of-day / day-of-year
+#                                  embedding (build_model sets calendar_lon=None).
+#   span_label_channels: 0      -> no window-span label scalar.
+#   use_per_frame_adagn: false  -> no per-frame conditioning.
+# Note: class_labels (label_dim) stay all-zero in this ocean setup, so the
+# label pathway is inert; we keep label_dim at its default for checkpoint shape
+# stability. SST is still seasonally *normalized* (std_seasonal_mean_sst_norm) —
+# that is a data transform, not a conditioning signal fed to the network.
+#
+# Run with:
+#   bash submit_chain.sh 5 "" \
+#       "config=config/experiment_vanilla_no_calendar.yaml" \
+#       outputs/pointers/experiment_vanilla_no_calendar.txt
+
+# ── Training ──
+seed: 42
+
+# ── Frame scheduling: FIXED uniform stride ──
+time_length: 5
+time_sampling_mode: uniform_stride
+llc_dtime_choices: [12]
+
+# ── Conditioning: stripped to vanilla ──
+calendar_embed_channels: 0    # <- drops all time-of-year conditioning
+use_per_frame_adagn: false
+span_label_channels: 0
+temporal_attn_resolutions: [16]
+
+# ── Architecture (default-sized) ──
+model_channels: 64
+
+experiment_name: experiment_vanilla_no_calendar
+wandb_name: experiment_vanilla_no_calendar

@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+# Experiment: non-uniform per-frame time offsets + global window-span label.
+#
+# Pairs with the training-side non-uniform offset work (companion plan
+# "previously-we-discussed-adding-vast-frog.md").  Each sample builds a
+# per-sample grid {0, 12, 24, ...} up to a per-sample max span drawn
+# uniformly over grid points in [min*(T-1), nonuniform_max_span_hours],
+# then picks T-1 distinct offsets from that grid and prepends 0.
+# A sinusoidal encoding of the realized window span is appended to
+# class_labels so the model sees an explicit global scale tag.
+#
+# Not backward-compatible with existing checkpoints: trains from scratch.
+#
+# Run with:
+#   bash submit_chain.sh 5 "" \
+#       "config=config/experiment_nonuniform_offsets_spanlabel.yaml" \
+#       outputs/pointers/nonuniform_offsets_spanlabel.txt
+
+# ── Training ──
+batch_size: 200          # close to optimal for 1 H200, MODEL_CHANNELS=64, (T,C,H,W)=(5,2,128,128)
+
+seed: 42
+
+# -- Frame scheduling (consumed by the non-uniform time-stepping plan) --
+time_length: 5
+time_sampling_mode: nonuniform_offsets
+# Minimum offset discretization; all drawn offsets are multiples of this.
+nonuniform_minimum_offset_hours: 1
+# Cap the total window span to 2 weeks so no sample accidentally spans a full month.
+# With min=12, T=11, this gives a grid of 32 candidate non-zero offsets
+# {12, 24, ..., 384}; plenty of room to draw 10 distinct ones.
+nonuniform_max_span_hours: 384.0
+
+# -- Architecture adjustments for multi-scale training --
+# Finer per-frame offset resolution (spatial-concat sinusoid).
+temporal_offset_channels: 16
+upsample_temporal_attn: true 
+
+# Global window-span tag in class_labels (8 sin/cos dims → map_label).
+span_label_channels: 8
+span_label_max_hours: 720.0
+
+use_conflict_free_grad: false
+
+experiment_name: experiment_nonuniform_offsets_spanlabel_5step_mindtime1hr
+wandb_name: experiment_nonuniform_offsets_spanlabel_5step_mindtime1hr

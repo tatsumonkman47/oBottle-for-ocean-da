@@ -1,0 +1,78 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+# Per-frame adaGN + 16/32 temporal attention, T=11, FIXED 1 h stride, SSH ONLY.
+#
+# Fixed-discretization BASELINE for comparison with the non-uniform / time-varying
+# flagship run (experiment_perframe_adagn_11step_mindtime1hr_sshonly_span504).
+# The architecture is byte-for-byte identical to that run; the ONLY change is the
+# frame scheduler.  Instead of drawing non-uniform per-frame offsets, every sample
+# uses a single uniform stride, so all 11 frames are equally spaced at 1 h
+# (total window span = 10 h).  One of four fixed-stride baselines: 1 / 6 / 12 / 24 h.
+#
+# Trained FROM SCRATCH (no warm-start) and capped at num_steps=140000 to match the
+# flagship parent's training budget.  The LR schedule is linear-warmup -> constant
+# (independent of num_steps), so the cap only sets where training stops; it does
+# not change the LR trajectory relative to the flagship.
+#
+# Run with (unique pointer file; 10 legs covers ~140k steps from scratch, and any
+# trailing legs exit immediately once the num_steps cap is reached):
+#   bash submit_chain.sh 10 "" \
+#       "config=config/experiment_perframe_adagn_11step_fixed1hr_sshonly.yaml" \
+#       outputs/pointers/perframe_adagn_11step_fixed1hr_sshonly.txt
+
+# -- Wandb --
+wandb_project: ocean-diffusion-adagn
+
+# ── Training ──
+batch_size: 60
+seed: 42
+
+# Match the flagship parent's ~140k-step budget.  LR is warmup->constant
+# (num_steps-independent), so this only sets the stopping point.
+num_steps: 140000
+
+# ── Channels ──
+# num_channels is also auto-overridden by train_ocean_diffusion.py from
+# len(outfields), but set it here for clarity / config snapshots.
+num_channels: 1
+
+# ── Frame scheduling: FIXED uniform stride (the only delta vs the flagship) ──
+time_length: 11
+time_sampling_mode: uniform_stride
+# Single-element choices => every sample uses a 1 h stride; 11 frames span 10 h.
+llc_dtime_choices: [1]
+
+# ── Architecture ── (identical to the flagship run)
+model_channels: 96
+temporal_offset_channels: 32
+upsample_temporal_attn: true
+use_per_frame_adagn: true
+temporal_attn_resolutions: [16, 32]
+span_label_channels: 0
+
+use_conflict_free_grad: false
+
+# ── Data: SSH only (drop SST) ──
+infields:
+  - FULL_PACIFIC_zarr_llc4320_SSH_minus_300km_filtered_fullt
+outfields:
+  - FULL_PACIFIC_zarr_llc4320_SSH_minus_300km_filtered_fullt
+in_mask_list:  ["None"]
+out_mask_list: ["None"]
+in_transform_list:  [std_ssh_norm]
+out_transform_list: [std_ssh_norm]
+
+experiment_name: experiment_perframe_adagn_11step_fixed1hr_sshonly
+wandb_name: experiment_perframe_adagn_11step_fixed1hr_sshonly

@@ -1,0 +1,158 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+# Default config for train_ocean_diffusion.py.
+#
+# Loading order (later sources win):
+#   1. Config dataclass defaults        (src/ocean_diffusion/config.py)
+#   2. This file                        (config/default.yaml)
+#   3. config=path/to/experiment.yaml   (optional, on the CLI)
+#   4. Remaining CLI dotlist overrides  (e.g. lr=1e-4  llc_dtime_choices='[12]')
+#
+# Any field can be overridden on the command line, e.g.:
+#
+#   python train_ocean_diffusion.py lr=1e-4 model_channels=96
+#   python train_ocean_diffusion.py config=config/my_experiment.yaml
+
+# ── Grid ──
+H: 128
+W: 128
+
+# ── Channels ──
+num_channels: 2
+condition_channels: 2
+# 8 sinusoidal channels (4 sin/cos pairs, log-spaced periods 1–720 h) encoding
+# per-frame time offsets from frame 0.  These are concatenated to the spatial
+# condition tensor so every UNet layer sees the actual inter-frame gap.
+temporal_offset_channels: 8
+
+# ── Label / scalar conditioning ──
+label_dim: 8
+label_dropout: 0.1
+# Extra label dims carrying a sinusoidal encoding of log(window-span-in-hours),
+# i.e. the total time covered by this sample's frame offsets.  Useful with
+# non-uniform offset training (time_sampling_mode=nonuniform_offsets) to give
+# the model an explicit global scale tag ("intra-cycle burst" vs "cross-cycle
+# chain") via the existing map_label pathway.
+# 0 (default) = off: class_labels stays all zero, map_label shape is unchanged,
+#                    existing checkpoints load under strict=True.
+# >0 = append that many sin/cos dims (trains from scratch).
+span_label_channels: 0
+span_label_max_hours: 720.0
+
+# ── Temporal ──
+time_length: 5
+temporal_attn_resolutions: [16]
+decoder_start_temporal_attn: true
+upsample_temporal_attn: false
+
+# ── Diffusion noise schedule / preconditioning ──
+sigma_data: 1.0
+sigma_min: 0.0002
+sigma_max: 200.0
+noise_distribution: log_uniform
+
+# ── Experiment identity ──
+# Tag mixed into the run output dir name (outputs/<timestamp>_<name>/).
+# Leave empty for timestamp-only directories.
+experiment_name: ""
+
+# ── Reproducibility ──
+# Base seed for torch / numpy / python RNGs.  train() offsets this by the
+# DDP rank, and each DataLoader worker offsets further by its worker id.
+seed: 0
+
+# ── Training ──
+batch_size: 240          # close to optimal for 1 H200, MODEL_CHANNELS=64, (T,C,H,W)=(5,2,128,128)
+lr: 2.0e-4
+lr_min: 1.0e-6
+lr_rampup_steps: 5000
+num_steps: 2000000
+log_every: 5
+ema_decay: 0.999
+
+# ── Checkpoint & resume ──
+checkpoint_every: 5000
+resume_from: ""
+
+# ── Sample visualisation ──
+visualize_every: 5000
+visualize_n_samples: 1
+visualize_sampler_steps: 128
+
+# ── Model ──
+model_channels: 64
+calendar_embed_channels: 8
+
+# ── Wandb ──
+wandb_project: ocean-diffusion
+wandb_enabled: true
+wandb_id: ""
+wandb_name: ""
+
+# ── Real data (llc4320) ──
+use_real_data: true
+data_dir: /scratch/tm3076/greene_vast/pytorch_learning_tiles
+patch_coords_path: /scratch/tm3076/greene_vast/pytorch_learning_tiles/FULL_PACIFIC_coords.npy
+mid_timestep: 100
+infields:
+  - FULL_PACIFIC_zarr_llc4320_SSH_minus_300km_filtered_fullt
+  - FULL_PACIFIC_zarr_llc4320_SST_tiles_4km_unfiltered_fullt
+outfields:
+  - FULL_PACIFIC_zarr_llc4320_SSH_minus_300km_filtered_fullt
+  - FULL_PACIFIC_zarr_llc4320_SST_tiles_4km_unfiltered_fullt
+in_mask_list:  ["None", "None"]
+out_mask_list: ["None", "None"]
+in_transform_list:  [std_ssh_norm, std_seasonal_mean_sst_norm]
+out_transform_list: [std_ssh_norm, std_seasonal_mean_sst_norm]
+llc_standards:
+  mean_ssh: 0.0
+  std_ssh: 0.051
+  mean_sst: 0.0
+  std_sst: 5.5
+  extra_mean_tuning: 0.0
+llc_n: 128
+llc_l_x: 512000.0
+llc_l_y: 512000.0
+llc_dtime: 12                 # only used when llc_dtime_choices is empty / legacy mode
+llc_dtime_choices: [12,] #[6, 12, 24]
+# llc_dtime_weights: [0.5, 0.3, 0.2]  # optional weights for sampling from llc_dtime_choices; will default to inverse-dtime weighting.
+#                                       with [6, 12, 24] that means short strides go from 33% → ~57% of draws and dtime=24 drops from 33% → ~14%.
+
+# ── Non-uniform time stepping ──
+# time_sampling_mode controls how frames are placed in time within each sample.
+#   "uniform_stride" (default): draw one dtime from llc_dtime_choices per sample;
+#       all T frames are equally spaced at that stride.
+#   "nonuniform_offsets": per sample, build a grid {0, min, 2*min, ...}, draw a
+#       max span uniformly over grid values in [min*(T-1), max_span_hours],
+#       then draw T-1 distinct offsets from that grid without replacement,
+#       prepend 0, and sort ascending.
+time_sampling_mode: uniform_stride
+# Minimum time discretization (hours) for nonuniform_offsets mode.
+# All offsets are multiples of this value.
+nonuniform_minimum_offset_hours: 12
+# Cap on total window span (hours) for nonuniform_offsets mode.  Must be
+# >= nonuniform_minimum_offset_hours * (time_length - 1) for the mode to be
+# usable (need T-1 distinct non-zero grid points). 0 = mode not in use.
+nonuniform_max_span_hours: 0.0
+
+# ── Temporal coverage ──
+# random_time_sampling=true  → draw mid_t uniformly from [time_range_start, time_range_end)
+#                              and dtime uniformly from llc_dtime_choices, per sample
+# random_time_sampling=false → legacy ConcatDataset on a fixed mid_t grid with stride time_range_step
+random_time_sampling: true
+use_concat_time: true         # only consulted when random_time_sampling=false
+time_range_start: 48
+time_range_end: 9000
+time_range_step: 80           # concat-mode only
