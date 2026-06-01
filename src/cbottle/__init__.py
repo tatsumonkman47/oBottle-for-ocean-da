@@ -13,7 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# oBottle-for-DA vendors a trimmed subset of NVIDIA cBottle: the EDM/SongUNet
+# oBottle-for-ocean-da vendors a trimmed subset of NVIDIA cBottle: the EDM/SongUNet
 # backbone (cbottle.models, cbottle.domain, cbottle.loss), distributed utils,
 # and the ocean dataset loaders needed by the ocean_diffusion training package.
 # The atmospheric inference / super-resolution surface is intentionally omitted.

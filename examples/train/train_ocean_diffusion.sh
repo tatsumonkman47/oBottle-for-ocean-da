@@ -27,11 +27,11 @@
 #SBATCH --time=1-00:00:00
 #SBATCH --signal=B:USR1@120
 #SBATCH --account=torch_pr_432_courant
-#SBATCH --output=/home/tm3076/shaferlab/tatsu/oBottle-for-DA/examples/train/logs/train_ocean_diffusion_%j.out
-#SBATCH --error=/home/tm3076/shaferlab/tatsu/oBottle-for-DA/examples/train/logs/train_ocean_diffusion_%j.err
+#SBATCH --output=/home/tm3076/shaferlab/tatsu/oBottle-for-ocean-da/examples/train/logs/train_ocean_diffusion_%j.out
+#SBATCH --error=/home/tm3076/shaferlab/tatsu/oBottle-for-ocean-da/examples/train/logs/train_ocean_diffusion_%j.err
 
 # Repo root (the directory containing pyproject.toml). Edit for your checkout.
-REPO_ROOT=/home/tm3076/shaferlab/tatsu/oBottle-for-DA
+REPO_ROOT=/home/tm3076/shaferlab/tatsu/oBottle-for-ocean-da
 
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 LOGDIR=${REPO_ROOT}/examples/train/logs

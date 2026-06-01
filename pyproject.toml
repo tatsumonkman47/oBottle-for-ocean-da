@@ -4,7 +4,7 @@ requires = ["setuptools>=64", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "obottle-for-da"
+name = "obottle-for-ocean-da"
 version = "0.1.0"
 description = "Ocean-in-a-bottle for data assimilation: EDM diffusion training of the ocean surface (SSH/SST, llc4320) plus score-based data assimilation (azula). Derived from NVIDIA cBottle."
 readme = "README.md"

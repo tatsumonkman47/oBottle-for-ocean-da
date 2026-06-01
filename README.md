@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-# oBottle-for-DA
+# oBottle-for-ocean-da
 
 **Ocean-in-a-bottle for data assimilation.** A focused, modification-ready
 toolkit for (1) training EDM diffusion models of the ocean surface — sea-surface
@@ -168,7 +168,7 @@ them inline (`[1]` and `[2]`) next to the knobs they justify.
   Supplies the **network**. A generative foundation model for global km-scale
   climate data; this repo vendors its `SongUNet` backbone, the spatial grid
   "mixing" over a planar (`Plane`) domain, the temporal-attention blocks, and the
-  `EDMPrecond` wrapper. oBottle-for-DA adapts these from global atmospheric
+  `EDMPrecond` wrapper. oBottle-for-ocean-da adapts these from global atmospheric
   fields to ocean surface fields (SSH / SST) for data assimilation, building on
   NVIDIA's [cBottle](https://github.com/NVlabs/cBottle) (whose HealPix grid path
   is omitted here).
