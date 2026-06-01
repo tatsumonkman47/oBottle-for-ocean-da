@@ -16,6 +16,8 @@
 """Model architectures and preconditioning schemes used in the paper
 "Elucidating the Design Space of Diffusion-Based Generative Models"."""
 
+from __future__ import annotations
+
 import dataclasses
 from dataclasses import dataclass
 import importlib
@@ -28,17 +30,9 @@ import einops
 import numpy as np
 import torch
 import torch.utils.checkpoint
-from earth2grid.healpix import (
-    HEALPIX_PAD_XY,
-    Grid,
-    PaddingBackends,
-    PixelOrder,
-    # pad_backend,
-)
-from earth2grid.healpix import pad as healpix_pad
 from torch.nn.functional import silu
 
-from cbottle.domain import Domain, HealPixDomain, PatchedHealpixDomain
+from cbottle.domain import Domain
 from cbottle.models.embedding import (
     CalendarEmbedding,
     FourierEmbedding,
@@ -431,157 +425,6 @@ def NoCopyNHWC2NCHW(x: torch.Tensor):
         )
 
     return x.permute(0, 3, 1, 2)
-
-
-class Conv2dHealpix(torch.nn.Module):
-    """Same as Conv2D but works with healpix gridded data"""
-
-    def __init__(
-        self,
-        in_channels,
-        out_channels,
-        kernel,
-        bias=True,
-        up=False,
-        down=False,
-        resample_filter=[1, 1],
-        init_mode="kaiming_normal",
-        init_weight=1,
-        init_bias=0,
-        padding_backend=PaddingBackends.cuda,
-        in_place_operations: bool = True,
-    ):
-        assert not (up and down)
-        super().__init__()
-        self.in_channels = in_channels
-        self.out_channels = out_channels
-        self.up = up
-        self.down = down
-        init_kwargs = dict(
-            mode=init_mode,
-            fan_in=in_channels * kernel * kernel,
-            fan_out=out_channels * kernel * kernel,
-        )
-        self.weight = (
-            torch.nn.Parameter(
-                weight_init([out_channels, in_channels, kernel, kernel], **init_kwargs)
-                * init_weight
-            )
-            if kernel
-            else None
-        )
-        self.bias = (
-            torch.nn.Parameter(weight_init([out_channels], **init_kwargs) * init_bias)
-            if kernel and bias
-            else None
-        )
-        f = torch.as_tensor(resample_filter, dtype=torch.float32)
-        f = f.ger(f).unsqueeze(0).unsqueeze(1) / f.sum().square()
-        self.register_buffer("resample_filter", f if up or down else None)
-        self.padding_backend = padding_backend
-        self.in_place_operations = in_place_operations
-
-    def preprocess(self, x, padding):
-        # Convert to B, T, X, C format at the outset
-        # no explicit transposes if data is in channels last memory format
-        x = NoCopyNCHW2NHWC(x)
-        F = 12
-        B, T, nx, C = x.shape
-        nside = int(np.sqrt(nx / 12))
-        assert nside * nside * F == nx
-
-        if padding == 0:
-            x = einops.rearrange(
-                x,
-                "b t (f x y) c -> (b t f) x y c",
-                b=B,
-                t=T,
-                f=F,
-                x=nside,
-                y=nside,
-                c=C,
-            )
-            return NoCopyNHWC2NCHW(x)  # N C H W
-
-        # healpix pad and earth2-grid have different convetions for the orientation of the grid
-        # See explore/healpix_numbering.py for more information
-        # TODO generalize earth2grid to support XY layouts with different orientations
-        x = einops.rearrange(
-            x, "b t (f x y) c -> (b t) f x y c", y=nside, x=nside, f=F, c=C
-        )
-        x = x.permute(0, 1, 4, 2, 3)  # channels_last N F C H W
-        # TODO: Add torch.compile for indexing backend
-        # commented for preventing graph breaks for demo
-        # if x.is_cuda:
-        #     torch.cuda.set_device(x.device)  # WORK AROUND FOR EARTH2GRID BUG
-        # with pad_backend(self.padding_backend):
-        x = healpix_pad(x, padding)
-        x = x.permute(0, 1, 3, 4, 2)  # N F H W C
-        # No transpose reshape
-        x = einops.rearrange(x, "(b t) f x y c -> (b t f) x y c", b=B, t=T, f=F, c=C)
-        # No copy convertion to channels last format for subsequent convolutions
-        return NoCopyNHWC2NCHW(x)  # N C H W
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """
-        Args:
-            x: [b, c, t, x] shaped tensor, ideally channels last format
-        """
-        weight, bias, resample_filter = self.weight, self.bias, self.resample_filter
-        if weight is not None and weight.dtype != x.dtype:
-            weight = weight.to(x.dtype)
-        if bias is not None and bias.dtype != x.dtype:
-            bias = bias.to(x.dtype)
-        if resample_filter is not None and resample_filter.dtype != x.dtype:
-            resample_filter = resample_filter.to(x.dtype)
-
-        w, b, f = weight, bias, resample_filter
-        w_pad = w.shape[-1] // 2 if w is not None else 0
-        f_pad = (f.shape[-1] - 1) // 2 if f is not None else 0
-
-        F = 12
-        B, C, T = x.shape[:3]
-
-        def postprocess(x):
-            # No copy postprocess back to [b, c, t, x]
-            x = NoCopyNCHW2NHWC(x)
-            N, X, Y, C = x.shape
-            x = einops.rearrange(
-                x, "(b t f) x y c -> b t (f x y) c", b=B, t=T, f=F, x=X, y=Y, c=C
-            )
-            return NoCopyNHWC2NCHW(x)  # B C T X
-
-        if self.up:
-            x = torch.nn.functional.conv_transpose2d(
-                self.preprocess(x, f_pad),
-                f.mul(4).tile([self.in_channels, 1, 1, 1]),
-                groups=self.in_channels,
-                stride=2,
-                padding=0,
-            )
-        elif self.down:
-            x = torch.nn.functional.conv2d(
-                self.preprocess(x, f_pad),
-                f.tile([self.in_channels, 1, 1, 1]),
-                groups=self.in_channels,
-                stride=2,
-                padding=0,
-            )
-        else:
-            x = self.preprocess(x, 0)
-
-        if w is not None:
-            x = torch.nn.functional.conv2d(
-                self.preprocess(postprocess(x), w_pad), w, padding=0
-            )
-
-        if b is not None:
-            if self.in_place_operations:
-                x = x.add_(b.reshape(1, -1, 1, 1))
-            else:
-                x = x + b.reshape(1, -1, 1, 1)
-
-        return postprocess(x)
 
 
 # ----------------------------------------------------------------------------
@@ -1035,33 +878,6 @@ class SpatialFactory(OriginalFactory):
         return ApplySpace(super().Attention(**kwargs), self.img_size)
 
 
-@dataclass
-class HealPixFactory(OriginalFactory):
-    padding_backend: PaddingBackends | None = None
-    in_place_operations: bool = True
-
-    def Conv2d(self, *args, **kwargs):
-        # Add HealPix-specific arguments
-        return Conv2dHealpix(
-            *args,
-            padding_backend=self.padding_backend,
-            in_place_operations=self.in_place_operations,
-            **kwargs,
-        )
-
-    def Attention(self, **kwargs):
-        return SpatialAttention(**kwargs)
-
-    def GroupNorm(self, num_channels: int, eps: float = 1e-5, **kwargs):
-        """Create a GroupNorm layer with factory's default parameters."""
-        return group_norm_factory(
-            num_channels=num_channels,
-            eps=eps,
-            use_apex_gn=self.use_apex_groupnorm,
-            **kwargs,
-        )
-
-
 # ----------------------------------------------------------------------------
 # Reimplementation of the DDPM++ and NCSN++ architectures from the paper
 # "Score-Based Generative Modeling through Stochastic Differential
@@ -1106,13 +922,13 @@ class SongUNet(torch.nn.Module):
             1,
             1,
         ],  # Resampling filter: [1,1] for DDPM++, [1,3,3,1] for NCSN++.
-        mixing_type: Literal["xt", "spatial", "healpix"] = "xt",
+        mixing_type: Literal["xt", "spatial"] = "xt",
         temporal_attention_resolutions: Optional[list[int]] = None,
         time_length: int = 1,
         add_spatial_embedding: bool = False,
         calendar_embed_channels: int = 0,  # embedding dimension for year fraction and second fraction
         calendar_include_legacy_bug: bool = False,
-        calendar_lon: Optional[torch.Tensor] = None,  # explicit lon for non-HEALPix domains
+        calendar_lon: Optional[torch.Tensor] = None,  # explicit per-pixel longitude tensor
         decoder_start_with_temporal_attention: bool = False,
         upsample_temporal_attention: bool = False,
         channels_per_head: int = -1,  # uses all heads if -1, otherwise uses this many per head
@@ -1121,8 +937,6 @@ class SongUNet(torch.nn.Module):
         checkpoint_resolution_threshold=8,  # Resolutions above which to enable gradient checkpointing
         enable_classifier: bool = False,  # Whether to include the classifier head
         use_apex_groupnorm: bool = False,
-        padding_backend: PaddingBackends | None = None,
-        in_place_operations: bool = True,
         use_per_frame_adagn: bool = False,  # per-frame adaGN time conditioning
     ):
         super().__init__()
@@ -1135,7 +949,6 @@ class SongUNet(torch.nn.Module):
         factory_cls: Type[OriginalFactory] = {
             "xt": OriginalFactory,
             "spatial": SpatialFactory,
-            "healpix": HealPixFactory,
         }[mixing_type]
         self.input_shape = (in_channels, time_length, domain.numel())
         self.label_dropout = label_dropout
@@ -1173,8 +986,10 @@ class SongUNet(torch.nn.Module):
                     else torch.from_numpy(np.asarray(calendar_lon)).float()
                 )
             else:
-                # Fall back to HEALPix grid longitude
-                _lon = torch.from_numpy(self.grid.lon).float()
+                raise ValueError(
+                    "calendar_embed_channels > 0 requires calendar_lon "
+                    "(e.g. a Plane-domain longitude tensor)."
+                )
             self.embed_calendar = CalendarEmbedding(
                 _lon,
                 calendar_embed_channels,
@@ -1246,15 +1061,7 @@ class SongUNet(torch.nn.Module):
 
         # Helper function to create factory with appropriate parameters
         def create_factory(img_size):
-            if factory_cls is HealPixFactory:
-                return factory_cls(
-                    img_size,
-                    use_apex_groupnorm=use_apex_groupnorm,
-                    padding_backend=padding_backend,
-                    in_place_operations=in_place_operations,
-                )
-            else:
-                return factory_cls(img_size, use_apex_groupnorm=use_apex_groupnorm)
+            return factory_cls(img_size, use_apex_groupnorm=use_apex_groupnorm)
 
         for level, mult in enumerate(channel_mult):
             res = img_resolution >> level
@@ -1679,162 +1486,3 @@ class EDMPrecondLegacy(EDMPrecond):
     def forward(self, *args, **kwargs) -> torch.Tensor:
         out = super().forward(*args, **kwargs)
         return out.out
-
-
-def SongUNetHPX64(
-    in_channels: int,
-    out_channels: int,
-    level=6,
-    calendar_embed_channels: int = 0,
-    enable_classifier: bool = False,
-    **kwargs,
-) -> SongUNet:
-    """Base Unet for HPX64 resolution"""
-    domain = HealPixDomain(Grid(level=level, pixel_order=HEALPIX_PAD_XY))
-    config = {
-        "add_spatial_embedding": True,
-        "attn_resolutions": [8],
-        "augment_dim": 0,
-        "channel_mult": [1, 2, 2, 2],
-        "channel_mult_noise": 1,
-        "decoder_type": "standard",
-        "dropout": 0.0,
-        "embedding_type": "positional",
-        "encoder_type": "standard",
-        "mixing_type": "healpix",
-        "model_channels": 128,
-        "resample_filter": [1, 1],
-    }
-    config.update(kwargs)
-    return SongUNet(
-        in_channels=in_channels,
-        out_channels=out_channels,
-        domain=domain,
-        calendar_embed_channels=calendar_embed_channels,
-        enable_classifier=enable_classifier,
-        **config,
-    )
-
-
-def SongUNetHPX64Video(
-    in_channels: int,
-    out_channels: int,
-    level=6,
-    calendar_embed_channels: int = 0,
-    time_length: int = 12,
-    **kwargs,
-) -> SongUNet:
-    """Base Unet for HPX64 resolution"""
-    domain = HealPixDomain(Grid(level=level, pixel_order=HEALPIX_PAD_XY))
-    config = {
-        "add_spatial_embedding": True,
-        "attn_resolutions": [8],
-        "temporal_attention_resolutions": [8, 16, 32, 64],
-        "decoder_start_with_temporal_attention": True,
-        "upsample_temporal_attention": True,
-        "channels_per_head": 64,
-        "time_length": time_length,
-        "augment_dim": 0,
-        "channel_mult": [1, 2, 2, 2],
-        "channel_mult_noise": 1,
-        "decoder_type": "standard",
-        "dropout": 0.0,
-        "embedding_type": "positional",
-        "encoder_type": "standard",
-        "mixing_type": "healpix",
-        "model_channels": 128,
-        "resample_filter": [1, 1],
-    }
-    config.update(kwargs)
-    return SongUNet(
-        in_channels=in_channels,
-        out_channels=out_channels,
-        domain=domain,
-        calendar_embed_channels=calendar_embed_channels,
-        **config,
-    )
-
-
-def SongUNetHPX16(
-    in_channels: int,
-    out_channels: int,
-    calendar_embed_channels: int = 0,
-    **kwargs,
-) -> SongUNet:
-    """Base Unet for HPX64 resolution"""
-    domain = HealPixDomain(Grid(level=4, pixel_order=HEALPIX_PAD_XY))
-    # res is 16, 8, 4, 2
-    config = {
-        "add_spatial_embedding": True,
-        "attn_resolutions": [8, 4, 2],
-        "augment_dim": 0,
-        "channel_mult": [1, 2, 4],
-        "channel_mult_noise": 1,
-        "decoder_type": "standard",
-        "dropout": 0.0,
-        "embedding_type": "positional",
-        "encoder_type": "standard",
-        "mixing_type": "healpix",
-        "model_channels": 128,
-        "resample_filter": [1, 1],
-    }
-    config.update(kwargs)
-    return SongUNet(
-        in_channels=in_channels,
-        out_channels=out_channels,
-        domain=domain,
-        calendar_embed_channels=calendar_embed_channels,
-        **config,
-    )
-
-
-def SongUNetHPX256(in_channels: int, out_channels: int, **kwargs) -> SongUNet:
-    """Unet for HPX256 resolution"""
-    domain = HealPixDomain(Grid(level=8, pixel_order=HEALPIX_PAD_XY))
-    config = {
-        "add_spatial_embedding": True,
-        "attn_resolutions": [16, 32, 64],
-        "channel_mult": [1, 1, 2, 2, 2],
-        "channel_mult_noise": 1,
-        "decoder_type": "standard",
-        "dropout": 0.0,
-        "embedding_type": "positional",
-        "encoder_type": "standard",
-        "mixing_type": "healpix",
-        "model_channels": 128,
-        "resample_filter": [1, 1],
-    }
-    config.update(kwargs)
-    return SongUNet(
-        in_channels=in_channels, out_channels=out_channels, domain=domain, **config
-    )
-
-
-def SongUnetHPXPatch(
-    in_channels: int, out_channels: int, img_resolution: int, level: int, **kwargs
-) -> SongUNet:
-    """Unet for patched HPX1024 resolution"""
-    domain = PatchedHealpixDomain(
-        Grid(level=level, pixel_order=PixelOrder.NEST), patch_size=img_resolution
-    )
-    config = {
-        "add_spatial_embedding": True,
-        "mixing_type": "xt",
-        "patched": True,
-        "attn_resolutions": [28],
-        "channel_mult": [1, 2, 2, 2, 2],
-        "channel_mult_noise": 1,
-        "dropout": 0.0,
-        "embedding_type": "positional",
-        "encoder_type": "standard",
-        "decoder_type": "standard",
-        "resample_filter": [1, 1],
-        "label_dim": 0,
-    }
-    config.update(kwargs)
-    return SongUNet(
-        in_channels=in_channels,
-        out_channels=out_channels,
-        domain=domain,
-        **config,
-    )

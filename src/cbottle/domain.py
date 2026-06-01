@@ -13,7 +13,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from typing import Protocol
-import earth2grid
 
 
 class Domain(Protocol):
@@ -34,31 +33,6 @@ class Domain(Protocol):
         return max(self.shape())
 
     # TODO add boundary/padding function
-
-
-class HealPixDomain(Domain):
-    def __init__(self, hpx: earth2grid.healpix.Grid):
-        self._grid = hpx
-
-    def shape(self) -> tuple[int]:
-        return self._grid.shape
-
-    @property
-    def img_resolution(self):
-        return 2**self._grid.level
-
-
-class PatchedHealpixDomain(Domain):
-    def __init__(self, hpx: earth2grid.healpix.Grid, patch_size: int = 128):
-        self._grid = hpx
-        self.patch_size = patch_size
-
-    def shape(self) -> tuple[int]:
-        return self._grid.shape
-
-    @property
-    def img_resolution(self):
-        return self.patch_size
 
 
 class Plane(Domain):

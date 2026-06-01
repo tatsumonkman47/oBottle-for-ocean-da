@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # oBottle-for-DA
 
-**Ocean-in-a-bottle for data assimilation.** A focused, collaborator-ready
+**Ocean-in-a-bottle for data assimilation.** A focused, modification-ready
 toolkit for (1) training EDM diffusion models of the ocean surface — sea-surface
 height (SSH) + temperature (SST), from the llc4320 simulation — and (2) running
 score-based data assimilation against them.
@@ -38,18 +38,20 @@ docs/               Ocean-training notes (docs/ocean-training.md).
 
 ## Installation
 
-The code targets a Python env with `torch`. `earth2grid` (NVIDIA) is a hard
-dependency of the vendored core (HealPix grid projections) and must be installed
-without build isolation:
+The code targets a Python env with `torch`:
 
 ```bash
 pip install torch
-pip install setuptools wheel
-pip install --no-build-isolation https://github.com/NVlabs/earth2grid/archive/main.tar.gz
 pip install -e .                 # installs cbottle + ocean_diffusion + ocean_inference
 pip install -e '.[resampling]'   # optional: pyresample, for obs-tile resampling
 pip install -e '.[notebooks]'    # optional: jupyter/matplotlib/cmocean/xrft/dask for the example notebooks
 ```
+
+> **No `earth2grid` dependency.** This ocean fork uses only planar (`Plane`)
+> grids, so the upstream cBottle **HealPix** grid path (`mixing_type="healpix"`,
+> `HealPixDomain`, the `SongUNetHPX*` builders) and its `earth2grid` dependency
+> have been removed to keep the repo slim. If you need HealPix / global
+> atmospheric models, use NVIDIA's full [cBottle](https://github.com/NVlabs/cBottle).
 
 > **NYU Greene / Singularity users:** the runtime lives inside a Singularity
 > container (`source /ext3/env.sh`), not the login-node Python. See
@@ -57,6 +59,26 @@ pip install -e '.[notebooks]'    # optional: jupyter/matplotlib/cmocean/xrft/das
 > invocation.
 
 ## Train an ocean diffusion model
+
+### Quickstart — start here if you're new or training on your own data
+
+Before the production entry point below, get oriented with the beginner-friendly
+wrapper. It exposes every major design choice as a documented knob or a
+pluggable factory, with a simplified training loop (no DDP / SLURM / ConFIG) and
+inline references to the papers in [References & background](#references--background)
+explaining *why* the defaults are what they are.
+
+| Script | What it's for |
+|--------|---------------|
+| `examples/train/train_quickstart.py` | A single, heavily-commented `run_training(...)`. Swap the dataset, network, LR schedule, or loss by passing a factory callable; toggle wandb and tune σ / model size via the `Config`. Runs out of the box on dummy data (CPU) — `python examples/train/train_quickstart.py`. |
+| `examples/train/zarr_dataset_example.py` | End-to-end template for training from an on-disk `.zarr` store of tiled samples: writes a synthetic store, then streams it with a `ZarrTileDataset` that returns the expected sample dict. Copy this to plug in your own data. |
+
+Graduate to `train_ocean_diffusion.py` once you need multiple GPUs, preemptible
+SLURM jobs, or per-channel (ConFIG) gradients — both paths share the same
+`build_model` / `build_dataset` / `EDMLoss` building blocks, so configs and
+checkpoints are compatible.
+
+### Production training
 
 ```bash
 # Single GPU
@@ -123,12 +145,49 @@ each notebook's first cell (outputs were cleared to keep the repo small).
 | `sda_test.ipynb` | Score-based DA on a checkpoint: build OSSE obs → `run_inference` → PSD diagnostics. |
 | `sda_adagn.ipynb` | SDA across the per-frame adaGN checkpoints, with the reference-SDA variants. |
 
+## References & background
+
+The training recipe and the network in this repo come from two papers. Both are
+worth reading to understand the design choices, and the quickstart scripts cite
+them inline (`[1]` and `[2]`) next to the knobs they justify.
+
+- **EDM — Karras, Aittala, Aila, Laine (2022).** *Elucidating the Design Space of
+  Diffusion-Based Generative Models.* NeurIPS 2022.
+  [arXiv:2206.00364](https://arxiv.org/abs/2206.00364).
+  Supplies the **training recipe**. A clean field `y` has Gaussian noise added at
+  a random scale σ (`x = y + σ·n`) and the network is trained to denoise it.
+  Because `n = (x − y)/σ`, predicting the noise and predicting the clean image
+  are the *same* task up to a σ-dependent rescaling — so EDM trains a denoiser
+  directly and folds that rescaling into the `EDMPrecond` preconditioning
+  (`c_skip`/`c_out`/`c_in`), which keeps the network's input and target
+  unit-scale at every noise level for stable training. EDM also specifies the
+  σ-weighted loss and the ρ=7 sampling schedule. The `sigma_min` / `sigma_max` /
+  `sigma_data` config knobs are EDM parameters.
+- **cBottle — Brenowitz et al. (2025).** *Climate in a Bottle* (cBottle).
+  [arXiv:2505.06474](https://arxiv.org/abs/2505.06474).
+  Supplies the **network**. A generative foundation model for global km-scale
+  climate data; this repo vendors its `SongUNet` backbone, the spatial grid
+  "mixing" over a planar (`Plane`) domain, the temporal-attention blocks, and the
+  `EDMPrecond` wrapper. oBottle-for-DA adapts these from global atmospheric
+  fields to ocean surface fields (SSH / SST) for data assimilation, building on
+  NVIDIA's [cBottle](https://github.com/NVlabs/cBottle) (whose HealPix grid path
+  is omitted here).
+
 ## Lint & formatting
 
 ```bash
 make lint       # ruff check/format --check + SPDX license header verification
 make format     # ruff format + license-header fix
 ```
+
+## Acknowledgements
+
+The slim, education-focused packaging of this repo — distilling the research
+implementation in `../cBottle-for-ocean-DA` into beginner-friendly training
+wrappers (`examples/train/train_quickstart.py`, `zarr_dataset_example.py`),
+trimming the HealPix / `earth2grid` surface, and writing the documentation —
+was adapted with [Claude Opus 4.8](https://www.anthropic.com/claude) (Anthropic),
+working from the original research code and direction by the authors.
 
 ## License
 

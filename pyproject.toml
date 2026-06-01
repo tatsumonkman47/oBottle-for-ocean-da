@@ -27,9 +27,6 @@ dependencies = [
     # Score-based data assimilation (ocean_inference): denoiser bridge, MMPS/DDIM
     # samplers, and the reference SDA implementation are built on azula.
     "azula",
-    # Required by the vendored cBottle core (cbottle.domain, cbottle.models.networks)
-    # for HealPix grid projections. Install with --no-build-isolation; see README.
-    "earth2grid",
 ]
 
 [project.optional-dependencies]
