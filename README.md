@@ -216,11 +216,29 @@ differs. (Outputs were cleared to keep the repo small.)
 
 > The two `sda_*` notebooks default to a small **starter bundle**
 > (`sda_starter_bundle/`): trained weights + a few example tiles + observation
-> masks, so they run without the full llc4320 dataset. **The ~320 MB payload is
-> not in git** — only the build script and metadata are tracked, so a fresh
-> clone must download it separately; see `sda_starter_bundle/README.md`. The
-> training demo runs data-free on CPU; only `try_to_pull_llc4320_data.ipynb`
-> needs your own llc4320 paths.
+> masks, so they run without the full llc4320 dataset. The training demo runs
+> data-free on CPU; only `try_to_pull_llc4320_data.ipynb` needs your own
+> llc4320 paths.
+
+> [!IMPORTANT]
+> **The ~320 MB bundle payload is not in git, and no download link is published
+> yet.** Only `build_bundle.py`, `MANIFEST.txt`, `model_metadata.json`, and the
+> bundle README are tracked — a fresh clone gets the directory but not its
+> contents, so the two `sda_*` notebooks will not run until the payload is in
+> place.
+>
+> **TODO (maintainers): publish the payload and put the URL here and in
+> `sda_starter_bundle/README.md`.** Until then it has to be copied
+> out-of-band — ask the authors. Unpack it so the tree matches the "Contents"
+> section of `sda_starter_bundle/README.md`, either at
+> `<repo>/sda_starter_bundle/` or anywhere else via
+> `export OBOTTLE_BUNDLE_DIR=/path/to/sda_starter_bundle`.
+>
+> Check what you have (after `pip install -e .`):
+> ```bash
+> python -c "from cbottle.ocean_datasets.paths import resolve_bundle_dir; print(resolve_bundle_dir())"
+> ```
+> It prints the resolved directory, or an error explaining how to point at one.
 
 ## References & background
 

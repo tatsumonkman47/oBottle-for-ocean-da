@@ -245,10 +245,12 @@ confirms the climatology swap and the dataset-layer rewrite changed no numbers.
    Not done here because the cells cannot be executed for verification without
    the underlying data.
 
-1. **The bundle download link.** `sda_starter_bundle/README.md` has a `TODO`
-   where the URL goes. Until it is filled in, a collaborator with a fresh clone
-   cannot run the `sda_*` notebooks. This needs a decision from you — release
-   asset, Zenodo DOI, or Globus.
+1. **The bundle download link.** Flagged in **two** places, both of which need
+   the URL once it exists: an `[!IMPORTANT]` callout in the top-level `README.md`
+   (notebooks section) and the "Getting the bundle" section of
+   `sda_starter_bundle/README.md`. Until it is filled in, a collaborator with a
+   fresh clone cannot run the `sda_*` notebooks. The hosting choice is yours —
+   release asset, Zenodo DOI, or Globus.
 2. **Should `build_bundle.py` ship at all?** It is now fully parameterised, but
    it only means anything to someone holding the training outputs tree.
 3. **Pre-existing lint debt** — 53 findings, all inherited from `main`
