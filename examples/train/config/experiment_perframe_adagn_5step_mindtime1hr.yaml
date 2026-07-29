@@ -30,6 +30,10 @@
 #       outputs/pointers/perframe_adagn_5step_mindtime1hr.txt
 
 # -- Wandb --
+# Trains on the real tiled-zarr dataset.  Set data_dir + patch_coords_path
+# here, or export OBOTTLE_DATA_DIR / OBOTTLE_PATCH_COORDS once for all runs.
+dataset: llc4320
+
 wandb_project: ocean-diffusion-adagn
 
 # ── Training ──

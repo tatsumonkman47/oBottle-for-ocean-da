@@ -123,12 +123,25 @@ class Config:
     wandb_id: str = ""
     wandb_name: str = ""
 
+    # ── Dataset selection ──
+    # Which dataset to train on.  Either a registered short name ("llc4320",
+    # "dummy") or a dotted path to your own factory ("my_project.data:build").
+    # See ``ocean_diffusion.registry`` for how to plug in your own data.
+    # Defaults to "dummy" so a fresh clone trains out of the box with no data;
+    # set dataset=llc4320 (plus data_dir / patch_coords_path) for real runs.
+    dataset: str = "dummy"
+    # Legacy boolean, superseded by ``dataset``.  Kept so old configs and
+    # checkpoints still load; ``load_config`` keeps the two consistent.
+    use_real_data: bool = False
+
     # ── Real data (llc4320) ──
-    use_real_data: bool = True
-    data_dir: str = "/scratch/tm3076/greene_vast/pytorch_learning_tiles"
-    patch_coords_path: str = (
-        "/scratch/tm3076/greene_vast/pytorch_learning_tiles/FULL_PACIFIC_coords.npy"
-    )
+    # No defaults: these are site- and dataset-specific.  Set them in your
+    # experiment YAML, on the CLI, or via OBOTTLE_DATA_DIR / OBOTTLE_PATCH_COORDS.
+    data_dir: str = ""
+    patch_coords_path: str = ""
+    # SST daily climatology for seasonal de-meaning.  Empty = use the copy
+    # packaged with cbottle (or $OBOTTLE_CLIMATOLOGY).
+    climatology_path: str = ""
     mid_timestep: int = 100
     infields: list = field(
         default_factory=lambda: [
@@ -188,11 +201,11 @@ class Config:
     # ── Conflict-free gradient (ConFIG) ──
     # When True, compute per-channel gradients (e.g. SSH vs SST) and combine
     # them with the ConFIG method so that no channel's gradient conflicts with
-    # another.  Requires the ConFIG library (``conflictfree`` package).
+    # another.  Requires the ConFIG library: ``pip install conflictfree``.
     use_conflict_free_grad: bool = False
-    conflict_free_lib_path: str = (
-        "/projects/rps/kss3/shaferlab/tatsu/library/ConFIG"
-    )
+    # Optional path to a ConFIG *source checkout* to prepend to sys.path.
+    # Leave empty when conflictfree is pip-installed (the normal case).
+    conflict_free_lib_path: str = ""
 
     # ── Temporal coverage ──
     random_time_sampling: bool = True
@@ -225,4 +238,44 @@ def load_config(default_yaml: str | None = None) -> Any:
         cfg = OmegaConf.merge(cfg, OmegaConf.load(str(extra_yaml)))  # type: ignore[assignment]
 
     cfg = OmegaConf.merge(cfg, cli)  # type: ignore[assignment]
+    _reconcile_dataset_selection(cfg, sources=[default_yaml, extra_yaml, cli])
     return cfg
+
+
+def _reconcile_dataset_selection(cfg: DictConfig, sources: list) -> None:
+    """Keep ``cfg.dataset`` and the legacy ``cfg.use_real_data`` in agreement.
+
+    ``dataset`` is the current knob; ``use_real_data`` is the boolean it
+    replaced. Configs in the wild set one, the other, or both, so we settle on
+    a single answer here — once — rather than making every downstream reader
+    guess.
+
+    Precedence: an explicitly-set ``dataset`` wins. Otherwise an explicitly-set
+    ``use_real_data`` selects between the two built-ins. ``use_real_data`` is
+    then rewritten to match ``dataset`` so the training script's existing
+    ``if cfg.use_real_data`` branches stay correct.
+
+    Args:
+        cfg: The merged config, modified in place.
+        sources: The YAML paths / CLI dict that were merged in, used to tell
+            "explicitly set" from "left at the dataclass default".
+    """
+    explicitly_set = set()
+    for src in sources:
+        if src is None:
+            continue
+        try:
+            keys = (
+                set(src.keys())
+                if isinstance(src, DictConfig)
+                else set(OmegaConf.load(str(src)).keys())
+            )
+        except Exception:  # noqa: BLE001 - a bad source already failed above
+            continue
+        explicitly_set |= keys
+
+    if "dataset" not in explicitly_set and "use_real_data" in explicitly_set:
+        cfg.dataset = "llc4320" if cfg.use_real_data else "dummy"
+
+    # Downstream code reads use_real_data to mean "not the dummy dataset".
+    cfg.use_real_data = str(cfg.dataset).strip() != "dummy"

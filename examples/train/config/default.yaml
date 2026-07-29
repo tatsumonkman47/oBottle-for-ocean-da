@@ -101,10 +101,23 @@ wandb_enabled: true
 wandb_id: ""
 wandb_name: ""
 
+# ── Dataset selection ──
+# "dummy"   — random tensors, no data needed (works out of the box)
+# "llc4320" — the tiled-zarr ocean dataset; requires data_dir + patch_coords_path
+# "pkg.mod:build" — your own factory; see src/ocean_diffusion/registry.py
+dataset: dummy
+
 # ── Real data (llc4320) ──
-use_real_data: true
-data_dir: /scratch/tm3076/greene_vast/pytorch_learning_tiles
-patch_coords_path: /scratch/tm3076/greene_vast/pytorch_learning_tiles/FULL_PACIFIC_coords.npy
+# Required when dataset=llc4320.  Set them here, on the CLI, or via the
+# OBOTTLE_DATA_DIR / OBOTTLE_PATCH_COORDS environment variables:
+#
+#   dataset: llc4320
+#   data_dir: /path/to/pytorch_learning_tiles
+#   patch_coords_path: /path/to/pytorch_learning_tiles/FULL_PACIFIC_coords.npy
+data_dir: ""
+patch_coords_path: ""
+# SST daily climatology; empty = the copy packaged with cbottle.
+climatology_path: ""
 mid_timestep: 100
 infields:
   - FULL_PACIFIC_zarr_llc4320_SSH_minus_300km_filtered_fullt

@@ -30,6 +30,10 @@
 #       outputs/pointers/experiment_fixedstride_base.txt
 
 # ── Training ──
+# Trains on the real tiled-zarr dataset.  Set data_dir + patch_coords_path
+# here, or export OBOTTLE_DATA_DIR / OBOTTLE_PATCH_COORDS once for all runs.
+dataset: llc4320
+
 seed: 42
 
 # ── Frame scheduling: FIXED uniform stride ──

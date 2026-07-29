@@ -10,15 +10,17 @@ the normalizers for callers that need to normalize external truth tiles
 Parity with training is critical: the training-time
 ``std_seasonal_mean_sst_norm`` (see ``cbottle.ocean_datasets.claude_data_loaders``)
 uses exactly the climatology / std / extra_mean_tuning combination exposed
-by :class:`SeasonalSSTNormalizer` here. ``tests/test_normalizers_parity.py``
-checks this holds on a synthetic tile — if it ever drifts, fix it before
-shipping any science result that uses this module.
+by :class:`SeasonalSSTNormalizer` here. Both sides now resolve the climatology
+through :func:`cbottle.ocean_datasets.paths.resolve_climatology_path`, so they
+cannot silently diverge on which file they read. If you change the normalizer
+maths on either side, change it on both before shipping any science result.
 """
 
 from __future__ import annotations
 
-import os
 from typing import Optional
+
+from cbottle.ocean_datasets.paths import resolve_climatology_path
 
 from ocean_inference._vendor.transforms import (
     SSHNormalizer,
@@ -32,32 +34,11 @@ __all__ = [
     "make_ocean_normalizers",
 ]
 
-
-_CANDIDATE_CLIMATOLOGY_PATHS = (
-    "/home/tm3076/projects/NYU_SWOT_project/Inpainting_Pytorch_gen/SWOT-inpainting-DL/data/SST_NP_daily_climatology.nc",
-    "/home.ufs/tm3076/swot_SUM03/SWOT_project/SWOT-inpainting-DL/data/SST_NP_daily_climatology.nc",
-    "/scratch/tm3076/project/SWOT-inpainting-DL/data/SST_NP_daily_climatology.nc",
-)
-
-
-def resolve_climatology_path(path: Optional[str] = None) -> str:
-    """Return the first existing SST daily climatology path.
-
-    Matches the set of candidate paths in
-    ``cbottle.ocean_datasets.claude_data_loaders.llc4320_dataset.__init__``
-    so inference uses the same climatology the checkpoint was trained on.
-    """
-    if path is not None:
-        if not os.path.exists(path):
-            raise FileNotFoundError(f"Climatology path does not exist: {path!r}")
-        return path
-    for candidate in _CANDIDATE_CLIMATOLOGY_PATHS:
-        if os.path.exists(candidate):
-            return candidate
-    raise FileNotFoundError(
-        "Could not auto-detect the SST daily climatology. Pass "
-        "``climatology_path`` explicitly."
-    )
+# ``resolve_climatology_path`` is re-exported from
+# ``cbottle.ocean_datasets.paths`` — the same resolver the training loader uses,
+# so inference reads the climatology the checkpoint was trained against. It
+# defaults to the copy packaged with ``cbottle``; override with the
+# ``climatology_path`` argument or the ``OBOTTLE_CLIMATOLOGY`` env var.
 
 
 def make_ocean_normalizers(

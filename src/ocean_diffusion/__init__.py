@@ -25,7 +25,11 @@ from ocean_diffusion.config import Config, load_config
 from ocean_diffusion.datasets import (
     LLC4320Adapter,
     OceanDataset,
+)
+from ocean_diffusion.registry import (
+    available_datasets,
     build_dataset,
+    register_dataset,
 )
 from ocean_diffusion.utils import (
     get_learning_rate,
@@ -38,6 +42,8 @@ __all__ = [
     "OceanDataset",
     "LLC4320Adapter",
     "build_dataset",
+    "register_dataset",
+    "available_datasets",
     "build_model",
     "sinusoidal_time_encoding",
     "get_learning_rate",

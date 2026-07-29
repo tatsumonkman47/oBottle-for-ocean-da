@@ -14,7 +14,6 @@ upstream should be made here and in swot_sda together.
 
 import numpy as np
 import xarray as xr
-import os
 
 
 class SSHNormalizer:
@@ -69,20 +68,19 @@ class SeasonalSSTNormalizer:
         self.climatology_length = len(self.SST_mean_climatology.SST)
     
     def _find_climatology_path(self):
-        """Attempt to auto-detect the climatology file path."""
-        possible_paths = [
-            '/home/tm3076/projects/NYU_SWOT_project/Inpainting_Pytorch_gen/SWOT-inpainting-DL/data/SST_NP_daily_climatology.nc',
-            '/usr/home/tm3076/swot_SUM03/SWOT_project/SWOT-inpainting-DL/data/SST_NP_daily_climatology.nc',
-            '/scratch/tm3076/project/SWOT-inpainting-DL/data/SST_NP_daily_climatology.nc',
-        ]
-        
-        for path in possible_paths:
-            if os.path.exists(path):
-                return path
-        
-        raise FileNotFoundError(
-            "Could not auto-detect climatology file. Please provide climatology_path explicitly."
-        )
+        """Attempt to auto-detect the climatology file path.
+
+        DIVERGENCE FROM UPSTREAM swot_sda: upstream hardcodes a list of
+        site-specific absolute paths here. This copy delegates to
+        ``cbottle.ocean_datasets.paths.resolve_climatology_path``, which falls
+        back to the climatology packaged with ``cbottle`` (byte-identical to
+        the one upstream's paths pointed at) so the normalizer works on any
+        filesystem. Callers reaching this method have passed no explicit path;
+        ``ocean_inference.normalization`` always passes one.
+        """
+        from cbottle.ocean_datasets.paths import resolve_climatology_path
+
+        return resolve_climatology_path()
     
     def _match_climatology_by_dayofyear(self, data_times):
         """

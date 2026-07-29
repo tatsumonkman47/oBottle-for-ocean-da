@@ -13,7 +13,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import torch
-import os
 from torch.utils.data import Dataset
 import numpy as np
 import xarray as xr
@@ -22,6 +21,8 @@ import fsspec
 from functools import lru_cache
 import time
 import glob
+
+from cbottle.ocean_datasets.paths import resolve_climatology_path
 
 # `interp_utils` is only needed inside _get_swot_mask() when regrid_SWOT=True;
 # it is imported lazily there so this module can be used without the sibling
@@ -45,7 +46,8 @@ class llc4320_dataset(Dataset):
                  zarr_cache_size=256*1024**2,
                  randomize_time=False,  # If True, jitter mid_timestep per sample
                  time_jitter_hours=12,  # Half-width of jitter window (±hours)
-                 total_time_steps=9030):  # Total length of the time dimension
+                 total_time_steps=9030,  # Total length of the time dimension
+                 climatology_path=None):  # SST climatology; None = packaged copy
 
         self.data_dir = data_dir
         self.mid_timestep = mid_timestep
@@ -78,14 +80,12 @@ class llc4320_dataset(Dataset):
         self.cloud_cache_size = cloud_cache_size
         self.zarr_cache_size = zarr_cache_size
 
-        if os.path.exists('/home/tm3076/projects/NYU_SWOT_project/'):
-            climpath = '/home/tm3076/projects/NYU_SWOT_project/Inpainting_Pytorch_gen/SWOT-inpainting-DL/data'
-        elif os.path.exists("/home.ufs/tm3076/swot_SUM03/SWOT_project/"): 
-            climpath = '/home.ufs/tm3076/swot_SUM03/SWOT_project/SWOT-inpainting-DL/data'
-        elif os.path.exists("/scratch/tm3076/project/"):
-            climpath = '/scratch/tm3076/project/SWOT-inpainting-DL/data'
-        # Load SST climatology for seasonal normalization
-        self.SST_mean_climatology = xr.open_dataset(os.path.join(climpath,"SST_NP_daily_climatology.nc"))
+        # Load SST climatology for seasonal normalization.  Defaults to the
+        # copy shipped inside this package, so no site configuration is needed;
+        # pass climatology_path (or set OBOTTLE_CLIMATOLOGY) to override.
+        self.SST_mean_climatology = xr.open_dataset(
+            resolve_climatology_path(climatology_path)
+        )
 
         if standards is None:
             standards = {"mean_ssh":0., "std_ssh":1., "mean_sst":0., "std_sst":1., "extra_mean_tuning":0.,}
@@ -476,7 +476,16 @@ class llc4320_dataset(Dataset):
     def _get_swot_mask(self, pid, version, sampling):
         """Optimized SWOT mask generation"""
         if self.regrid_SWOT:
-            import interp_utils  # lazy — only needed for SWOT regridding
+            try:
+                import interp_utils  # lazy — only needed for SWOT regridding
+            except ImportError as e:
+                raise ImportError(
+                    "regrid_SWOT=True needs `interp_utils`, which lives in the "
+                    "separate NYU SWOT-data-analysis repo and is not a "
+                    "dependency of this project. Either put that repo on "
+                    "PYTHONPATH, or set regrid_SWOT=False to use the "
+                    "pre-computed SWOT masks under data_dir instead."
+                ) from e
             sw_corner, ne_corner = [-154.5, 35.3], [-147.5, 42.3]
             lat_max, lat_min, l_step, lon_i = 9000, 2000, 4, np.random.randint(5)
             lon = np.random.uniform(sw_corner[0], ne_corner[0])

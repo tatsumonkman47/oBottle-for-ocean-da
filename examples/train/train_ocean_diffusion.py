@@ -159,11 +159,21 @@ cfg: Config = load_config(
 # ── ConFIG (conflict-free gradients) — optional ─────────────────────────
 # Import only when the feature is enabled so existing runs are unaffected.
 if cfg.use_conflict_free_grad:
+    # conflict_free_lib_path is an optional escape hatch for running against a
+    # ConFIG source checkout; normally the package is just pip-installed.
     _cfg_lib = getattr(cfg, "conflict_free_lib_path", "")
     if _cfg_lib and _cfg_lib not in sys.path:
         sys.path.insert(0, _cfg_lib)
-    from conflictfree.grad_operator import ConFIG_update_double, ConFIG_update
-    from conflictfree.utils import get_gradient_vector, apply_gradient_vector
+    try:
+        from conflictfree.grad_operator import ConFIG_update_double, ConFIG_update
+        from conflictfree.utils import get_gradient_vector, apply_gradient_vector
+    except ImportError as e:
+        raise ImportError(
+            "use_conflict_free_grad=true requires the ConFIG library:\n"
+            "    pip install conflictfree\n"
+            "(or set conflict_free_lib_path=/path/to/ConFIG for a source "
+            "checkout). Set use_conflict_free_grad=false to train without it."
+        ) from e
 
 # ════════════════════════════════════════════════════════════════════════════
 # 4.  Training loop
@@ -305,7 +315,11 @@ def train():
     train_dataset = build_dataset(cfg, split="train")
 
     if rank == 0:
-        if cfg.use_real_data and cfg.random_time_sampling:
+        # These summaries describe llc4320's time-sampling wrappers, so they
+        # key off the dataset that was actually built rather than off config
+        # flags — dummy and user-registered datasets take the generic branch.
+        is_llc = isinstance(train_dataset, LLC4320Adapter)
+        if is_llc and cfg.random_time_sampling:
             resolved_probs = getattr(train_dataset._ds, "_dtime_probs", None)
             probs_str = (
                 "[" + ", ".join(f"{p:.3f}" for p in resolved_probs) + "]"
@@ -319,11 +333,14 @@ def train():
                 f"dtime ∈ {list(cfg.llc_dtime_choices)}, "
                 f"probs={probs_str} ({weights_src})"
             )
-        elif cfg.use_concat_time:
+        elif is_llc and cfg.use_concat_time:
             n_timesteps = len(range(cfg.time_range_start, cfg.time_range_end, cfg.time_range_step))
             print(f"ConcatDataset: {n_timesteps} timesteps × {len(np.load(cfg.patch_coords_path))} patches = {len(train_dataset)} samples")
         else:
-            print(f"Dataset: {len(train_dataset)} samples")
+            print(
+                f"Dataset: {type(train_dataset).__name__} "
+                f"[{cfg.dataset}], {len(train_dataset)} samples"
+            )
 
     # When using llc4320 real data the condition channel count is determined
     # by the dataset (2 × n_input_fields + temporal_offset_channels) and the

@@ -33,7 +33,12 @@ import torch
 import torch.utils.data
 
 from cbottle.datasets.base import BatchInfo, TimeUnit
+from cbottle.ocean_datasets.paths import (
+    resolve_data_dir,
+    resolve_patch_coords_path,
+)
 
+from ocean_diffusion.registry import build_dataset, register_dataset
 from ocean_diffusion.utils import sinusoidal_time_encoding, span_label_encoding
 
 try:
@@ -404,7 +409,13 @@ class LLC4320Adapter(torch.utils.data.Dataset):
                 "so that cbottle.ocean_datasets.llc4320_dataset is importable."
             )
 
-        patch_coords = np.load(cfg.patch_coords_path)[:-7, :]
+        # Resolved rather than read straight off cfg so a missing/unset path
+        # raises a message naming the config field and env var to set, instead
+        # of a bare FileNotFoundError from inside np.load.  data_dir first: it
+        # is the more fundamental setting, so it is the more useful thing to be
+        # told about when neither is configured.
+        data_dir = resolve_data_dir(cfg.data_dir)
+        patch_coords = np.load(resolve_patch_coords_path(cfg.patch_coords_path))[:-7, :]
         standards = dict(cfg.llc_standards) if cfg.llc_standards else None
 
         dtime_choices = (
@@ -412,8 +423,9 @@ class LLC4320Adapter(torch.utils.data.Dataset):
         )
 
         common_kwargs = dict(
-            data_dir=cfg.data_dir,
+            data_dir=data_dir,
             N_t=cfg.time_length,
+            climatology_path=getattr(cfg, "climatology_path", "") or None,
             patch_coords=patch_coords,
             infields=list(cfg.infields),
             outfields=list(cfg.outfields),
@@ -600,8 +612,23 @@ class LLC4320Adapter(torch.utils.data.Dataset):
         return sample
 
 
-def build_dataset(cfg, split: str = "train") -> torch.utils.data.Dataset:
-    """Factory: return the right dataset based on ``cfg.use_real_data``."""
-    if cfg.use_real_data:
-        return LLC4320Adapter(cfg)
+@register_dataset("llc4320")
+def _build_llc4320(cfg, split: str = "train") -> torch.utils.data.Dataset:
+    """Built-in: the llc4320 tiled-zarr dataset (needs ``data_dir``)."""
+    return LLC4320Adapter(cfg)
+
+
+@register_dataset("dummy")
+def _build_dummy(cfg, split: str = "train") -> torch.utils.data.Dataset:
+    """Built-in: random tensors matching the sample format. Needs no data."""
     return OceanDataset(cfg=cfg, num_samples=2000, split=split)
+
+
+# ``build_dataset`` lives in ``ocean_diffusion.registry`` and dispatches on
+# ``cfg.dataset``; it is re-exported here so existing
+# ``from ocean_diffusion.datasets import build_dataset`` imports keep working.
+__all__ = [
+    "OceanDataset",
+    "LLC4320Adapter",
+    "build_dataset",
+]
