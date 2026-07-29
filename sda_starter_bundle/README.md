@@ -6,6 +6,24 @@ llc4320 zarr archive (~300 GB) on disk.
 
 Total size: **~320 MB**.
 
+## Getting the bundle
+
+> **The payload is not in git.** Only this README, `MANIFEST.txt`,
+> `model_metadata.json`, and `build_bundle.py` are tracked — the weights,
+> masks, climatology, and example patches are too large. A fresh clone has the
+> directory but not its contents.
+>
+> **TODO (maintainers): publish the payload and put the link here.** Until then
+> it has to be copied out-of-band. Unpack it so the tree matches "Contents"
+> below, either at `<repo>/sda_starter_bundle/` or anywhere else with
+> `export OBOTTLE_BUNDLE_DIR=/path/to/sda_starter_bundle`.
+
+Verify what you have:
+
+```bash
+python -c "from cbottle.ocean_datasets.paths import resolve_bundle_dir; print(resolve_bundle_dir())"
+```
+
 ## New to this? (30-second version)
 
 - The **diffusion model** here is trained to generate realistic snapshots of the
@@ -109,10 +127,10 @@ truth = truth.reshape(C, T, H, W)
 ```
 
 The example notebooks `examples/notebooks/sda_test.ipynb` and `sda_adagn.ipynb`
-are already wired to this bundle: they set `BUNDLE = f"{repo}/sda_starter_bundle"`
-and load the checkpoint, patch, and masks from here — so they run without the
-llc4320 zarr store. Each keeps the live `LLC4320Adapter(cfg)` path as a
-commented alternative.
+are already wired to this bundle: they call `resolve_bundle_dir()` and load the
+checkpoint, patch, and masks from here — so they run without the llc4320 zarr
+store, with no paths to edit. Each keeps the live `LLC4320Adapter(cfg)` path as
+a commented alternative.
 
 ### `masks/`
 
@@ -139,12 +157,16 @@ SDA out of the box.
 
 ## Other trained models available
 
-The bundle ships the two mature models above, but many more trained checkpoints
-exist under
-`…/cBottle-for-ocean-DA/ocean-examples/outputs/<timestamp>_experiment_<name>/`.
-To add any of them, edit the `MODELS` dict in `build_bundle.py` (map a friendly
-name → the experiment directory) and re-run it in the training container. A
-selection, by approximate latest step:
+> The rest of this section is a **maintainer's index** of the authors' training
+> runs. It refers to an outputs tree that only they have; it is here so the
+> bundle can be regenerated or extended, not because you need it to use the
+> bundle.
+
+Many more trained checkpoints exist under the training outputs tree
+(`<ckpt-root>/<timestamp>_experiment_<name>/`). To add any of them, pass
+`--model <friendly-name>=<experiment_dir>` to `build_bundle.py` (repeatable),
+or edit `DEFAULT_MODELS` in that script. A selection, by approximate latest
+step:
 
 | Field(s) | Experiment `<name>` suffix | `T` | Spacing | ~step |
 |---|---|---|---|---|
@@ -163,10 +185,13 @@ when SSH and SST observations are not co-temporal. They are still training.)
 
 ## Smaller models in training (for future use)
 
-A lighter **`mc64`** family (`model_channels=64` instead of 96) is training now
-(started 2026-07-21) — aimed at a smaller, faster bundle and lower-VRAM
-inference. Each is `T=5`, fixed 12 h spacing, ~170 MB raw → **~42 MB stripped**
-(vs ~91 MB for the `mc96` models):
+> Also maintainer-facing: a status snapshot as of **2026-07-21**, not a
+> description of what is in the bundle. None of these ship yet.
+
+A lighter **`mc64`** family (`model_channels=64` instead of 96) was training as
+of that date — aimed at a smaller, faster bundle and lower-VRAM inference. Each
+is `T=5`, fixed 12 h spacing, ~170 MB raw → **~42 MB stripped** (vs ~91 MB for
+the `mc96` models):
 
 | Field(s) | Experiment `<name>` suffix | notes |
 |---|---|---|
@@ -189,7 +214,8 @@ SSH/SST.
   conditioning); the `condition` tensor they consume is a temporal-offset
   encoding derived from the tile's frame times.
 - `build_bundle.py` regenerates everything here (strip checkpoints, copy masks +
-  climatology, extract patches, write metadata). It must run **inside the
-  training container** so torch and the llc4320 zarr store are visible — see the
-  docstring at the top of the script for the exact `singularity exec` command.
-  Editing `MODELS` and re-running also cleans up files for any models you remove.
+  climatology, extract patches, write metadata). It needs torch plus visibility
+  of the training outputs tree and the llc4320 data, so it generally runs inside
+  the training container. All source locations are flags or environment
+  variables — run `python build_bundle.py --help`. Dropping a `--model` and
+  re-running also cleans up the files for the models you removed.

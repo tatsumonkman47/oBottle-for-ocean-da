@@ -6,7 +6,7 @@ This module provides functionality to normalize sea surface temperature (SST) da
 using daily climatological means, removing seasonal variations.
 
 Vendored from:
-    /projects/rps/kss3/shaferlab/tatsu/library/swot_sst_sda/swot_sda/transforms.py
+    swot_sst_sda/swot_sda/transforms.py  (the upstream research package)
 Do not edit to add features; import the public normalizers from
 ``ocean_inference.normalization`` instead. Bug fixes that need to land
 upstream should be made here and in swot_sda together.

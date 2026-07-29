@@ -31,12 +31,22 @@ dependencies = [
 
 [project.optional-dependencies]
 # Observation-tile resampling (ocean_inference.resampling / nadir / swot):
-# project raw L3/L4 products onto the local 4-km AEQD tile.
+# project raw L3/L4 products onto the local 4-km AEQD tile.  geopandas and
+# shapely back the orbit-shapefile pre-filter in swot_resampling.
 resampling = [
     "pyresample",
+    "geopandas",
+    "shapely",
 ]
-# Running the example notebooks (examples/notebooks/): plotting + the isotropic
-# PSD diagnostic in ocean_inference._vendor.metrics.
+# Running the training scripts under examples/train/.  wandb is imported only
+# when wandb_enabled=true; conflictfree only when use_conflict_free_grad=true.
+training = [
+    "wandb",
+    "conflictfree",
+]
+# Running the example notebooks (examples/notebooks/).  Also covers
+# ocean_inference._vendor.metrics, which imports matplotlib/xrft/dask at module
+# level and is used only from the notebooks.
 notebooks = [
     "jupyter",
     "matplotlib",

@@ -3,7 +3,7 @@
 Core score-based data assimilation model classes.
 
 Vendored from:
-    /projects/rps/kss3/shaferlab/tatsu/library/swot_sst_sda/swot_sda/model.py
+    swot_sst_sda/swot_sda/model.py  (the upstream research package)
 **Not imported by the v1 MMPS path in ocean_inference.** Kept so the
 deferred ``method='rozet'`` sampler can be wired through ``build_sampler``
 in one afternoon when we want a cross-check or need to diagnose an MMPS

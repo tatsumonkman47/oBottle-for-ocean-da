@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Vendored from:
-#   /projects/rps/kss3/shaferlab/tatsu/library/swot_sst_sda/swot_sda/metrics.py
+#   swot_sst_sda/swot_sda/metrics.py  (the upstream research package)
 # The only change vs. upstream is that `from . import transforms` resolves to
 # the vendored transforms.py alongside this file.
 import xarray as xr

@@ -43,8 +43,37 @@ The code targets a Python env with `torch`:
 ```bash
 pip install torch
 pip install -e .                 # installs cbottle + ocean_diffusion + ocean_inference
-pip install -e '.[resampling]'   # optional: pyresample, for obs-tile resampling
+pip install -e '.[training]'     # optional: wandb, conflictfree (ConFIG gradients)
+pip install -e '.[resampling]'   # optional: pyresample/geopandas/shapely, for obs-tile resampling
 pip install -e '.[notebooks]'    # optional: jupyter/matplotlib/cmocean/xrft/dask for the example notebooks
+```
+
+Check it works — this trains on synthetic data and needs no dataset at all:
+
+```bash
+python examples/train/train_ocean_diffusion.py num_steps=10 wandb_enabled=false
+```
+
+### Pointing the code at your data
+
+Nothing in this repo hardcodes a filesystem location. Paths resolve in one
+order everywhere — **explicit config field → environment variable → packaged
+default** — and anything unresolved raises an error naming both the config
+field and the variable to set.
+
+| What | Config field | Environment variable | Default |
+|------|--------------|----------------------|---------|
+| Tiled zarr training data | `data_dir` | `OBOTTLE_DATA_DIR` | *(none — required for `dataset=llc4320`)* |
+| Tile-centre coordinates `.npy` | `patch_coords_path` | `OBOTTLE_PATCH_COORDS` | *(none — required for `dataset=llc4320`)* |
+| SST daily climatology | `climatology_path` | `OBOTTLE_CLIMATOLOGY` | shipped with `cbottle` |
+| SDA starter bundle | — | `OBOTTLE_BUNDLE_DIR` | `<repo>/sda_starter_bundle` |
+| Repo root (notebooks, SLURM) | — | `OBOTTLE_REPO` | auto-detected |
+
+So a typical setup is a one-time export:
+
+```bash
+export OBOTTLE_DATA_DIR=/your/path/pytorch_learning_tiles
+export OBOTTLE_PATCH_COORDS=/your/path/pytorch_learning_tiles/FULL_PACIFIC_coords.npy
 ```
 
 > **No `earth2grid` dependency.** This ocean fork uses only planar (`Plane`)
@@ -53,10 +82,12 @@ pip install -e '.[notebooks]'    # optional: jupyter/matplotlib/cmocean/xrft/das
 > have been removed to keep the repo slim. If you need HealPix / global
 > atmospheric models, use NVIDIA's full [cBottle](https://github.com/NVlabs/cBottle).
 
-> **NYU Greene / Singularity users:** the runtime lives inside a Singularity
-> container (`source /ext3/env.sh`), not the login-node Python. See
-> `examples/train/train_ocean_diffusion.sh` for the exact `singularity exec`
-> invocation.
+> **Running under a container?** `examples/train/train_ocean_diffusion.sh`
+> wraps training in Singularity/Apptainer. The image, overlay, and env-setup
+> script are all environment variables (`OBOTTLE_SIF`, `OBOTTLE_OVERLAY`,
+> `OBOTTLE_ENV_SETUP`) whose defaults match NYU Greene; set `OBOTTLE_SIF=""`
+> to skip the container entirely and run against a module- or conda-provided
+> Python.
 
 ## Train an ocean diffusion model
 
@@ -81,10 +112,14 @@ checkpoints are compatible.
 ### Production training
 
 ```bash
-# Single GPU
+# Single GPU, synthetic data (no dataset needed — the shipped default)
 python examples/train/train_ocean_diffusion.py
 
-# Pick an experiment config (overlays examples/train/config/default.yaml)
+# Your own data: llc4320 tiles (data_dir / patch_coords_path, or the env vars)
+python examples/train/train_ocean_diffusion.py dataset=llc4320
+
+# Pick an experiment config (overlays examples/train/config/default.yaml).
+# Each experiment config sets dataset=llc4320 itself.
 python examples/train/train_ocean_diffusion.py \
     config=examples/train/config/experiment_nonuniform_offsets_spanlabel.yaml
 
@@ -103,6 +138,38 @@ bash examples/train/submit_chain.sh 5 "" \
 Config loading order (later wins): dataclass defaults
 (`src/ocean_diffusion/config.py`) → `examples/train/config/default.yaml` →
 `config=...` experiment YAML → remaining CLI overrides.
+
+### Training on your own dataset
+
+`cfg.dataset` selects the dataset and accepts either a registered short name or
+a dotted path to your own factory — no edits to this repo either way.
+
+| `dataset=` | What you get |
+|------------|--------------|
+| `dummy` | Random tensors in the right shape. No data needed. **Default.** |
+| `llc4320` | The tiled-zarr ocean dataset (needs `data_dir` + `patch_coords_path`). |
+| `my_project.data:build` | Your own factory, imported and called. |
+
+For the third form, write a function taking `(cfg, split)` and returning a
+`torch.utils.data.Dataset`:
+
+```python
+# my_project/data.py
+def build(cfg, split):
+    return MyTiles(root=cfg.data_dir, split=split)
+```
+
+```bash
+python examples/train/train_ocean_diffusion.py dataset=my_project.data:build
+```
+
+Your `__getitem__` should return the sample dict the training loop expects — a
+`target` of shape `(C, T, H*W)`, plus optional `condition`, `class_labels`,
+`second_of_day`, `day_of_year`, and `time_offsets_hours`.
+`examples/train/zarr_dataset_example.py` is a complete worked example, and
+`src/ocean_diffusion/registry.py` documents the contract. If you would rather
+register a short name than use a dotted path, call `register_dataset("my_tiles")`
+from your own code.
 
 ### Example training configs
 
@@ -135,8 +202,10 @@ that matches the training patches.
 
 ## Example notebooks (`examples/notebooks/`)
 
-Install the `[notebooks]` extra first, then set `REPO` in each notebook's first
-cell (outputs were cleared to keep the repo small).
+Install the `[notebooks]` extra first. The repo root and bundle location are
+detected from each notebook's own location, so there is nothing to edit before
+running — override with `OBOTTLE_REPO` / `OBOTTLE_BUNDLE_DIR` if your layout
+differs. (Outputs were cleared to keep the repo small.)
 
 | Notebook | What it shows |
 |----------|---------------|
@@ -146,11 +215,12 @@ cell (outputs were cleared to keep the repo small).
 | `sda_adagn.ipynb` | SDA across the per-frame adaGN checkpoints, with the reference-SDA variants. |
 
 > The two `sda_*` notebooks default to a small **starter bundle**
-> (`sda_starter_bundle/`, git-ignored): trained weights + a few example tiles +
-> observation masks, so they run without the full llc4320 dataset. See
-> `sda_starter_bundle/README.md` to (re)build or extend it. The training demo
-> runs data-free on CPU; only `try_to_pull_llc4320_data.ipynb` needs your own
-> llc4320 paths.
+> (`sda_starter_bundle/`): trained weights + a few example tiles + observation
+> masks, so they run without the full llc4320 dataset. **The ~320 MB payload is
+> not in git** — only the build script and metadata are tracked, so a fresh
+> clone must download it separately; see `sda_starter_bundle/README.md`. The
+> training demo runs data-free on CPU; only `try_to_pull_llc4320_data.ipynb`
+> needs your own llc4320 paths.
 
 ## References & background
 

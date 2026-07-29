@@ -20,9 +20,8 @@ is a thin driver:
 3. Stack surviving per-pass tiles along a leading ``time`` dim and return
    a single ``xr.Dataset``.
 
-The orbit shapefiles live at
-``/projects/rps/kss3/shaferlab/tatsu/NYU_SWOT_project/orbit_data/sph_{science,calval}_swath.zip``
-on this system; they're also bundled with NASA's SWOT-OpenToolkit. Each
+The orbit shapefiles (``sph_{science,calval}_swath.zip``) ship with NASA's
+SWOT-OpenToolkit; pass the path via the ``orbit_shapefile`` argument. Each
 record has an ``ID_PASS`` column that joins to the ``.nc`` filenames
 (``SWOT_L3_LR_SSH_Expert_{cycle:03d}_{pass:03d}_*.nc``).
 """

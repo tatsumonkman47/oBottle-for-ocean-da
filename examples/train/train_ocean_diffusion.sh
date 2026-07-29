@@ -14,33 +14,44 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-# NOTE FOR COLLABORATORS: this SLURM wrapper is site-specific. Before running,
-# edit --account, the GPU/partition request, the --output/--error log paths,
-# the singularity overlay/image paths below, and REPO_ROOT to match your site.
+# NOTE FOR COLLABORATORS: this SLURM wrapper still encodes some site policy.
+# Paths are now derived from the script's own location, and the container
+# settings come from environment variables (see the block below), so in most
+# cases the only things you need to change are the resource requests here:
+# the partition/GPU type, --mem, --time, and your accounting group.
+#
+# Your account: either add a `#SBATCH --account=...` line here, or export
+# SBATCH_ACCOUNT before submitting. Omitted by default so this script is not
+# pinned to one institution's allocation.
+#
 #SBATCH --job-name="ocean-diff-train"
 #
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=16
-#SBATCH --gres=gpu:h200:1
+#SBATCH --gres=gpu:1
 #SBATCH --mem=128GB
 #SBATCH --time=1-00:00:00
 #SBATCH --signal=B:USR1@120
-#SBATCH --account=torch_pr_432_courant
-#SBATCH --output=/home/tm3076/shaferlab/tatsu/oBottle-for-ocean-da/examples/train/logs/train_ocean_diffusion_%j.out
-#SBATCH --error=/home/tm3076/shaferlab/tatsu/oBottle-for-ocean-da/examples/train/logs/train_ocean_diffusion_%j.err
+#
+# Relative to the submission directory. submit_chain.sh passes absolute paths
+# so a chain works regardless of where you launch it from.
+#SBATCH --output=logs/train_ocean_diffusion_%j.out
+#SBATCH --error=logs/train_ocean_diffusion_%j.err
 
-# Repo root (the directory containing pyproject.toml). Edit for your checkout.
-REPO_ROOT=/home/tm3076/shaferlab/tatsu/oBottle-for-ocean-da
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Repo root = the directory containing pyproject.toml, two levels up from
+# examples/train/. Derived, not hardcoded; override with OBOTTLE_REPO.
+REPO_ROOT="${OBOTTLE_REPO:-$(cd "${SCRIPT_DIR}/../.." && pwd)}"
 
 TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 LOGDIR=${REPO_ROOT}/examples/train/logs
+mkdir -p "$LOGDIR"
 LOGFILE="${LOGDIR}/train_ocean_diffusion_${SLURM_LOCALID}_${SLURM_JOB_ID}_${TIMESTAMP}.log"
 exec > "$LOGFILE" 2>&1
 
 export WANDB_SILENT=true
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # ── Checkpoint hand-off (jobs 2..N in a dependency chain) ────────────────────
 # submit_chain.sh sets CHECKPOINT_POINTER to the path of the pointer file
@@ -178,26 +189,53 @@ echo "[INFO] Stop file path: ${STOP_FILE}"
 # timeout) to this bash script's process group, not to the Python process
 # inside the container.  We run Singularity in the background and forward
 # signals manually so Python receives them and can save a checkpoint cleanly.
-singularity exec --nv \
-    --bind /opt/slurm:/opt/slurm \
-    --bind /var/run/munge:/var/run/munge \
-    $BIND_CA \
-    --bind /scratch:/scratch \
-    --overlay /scratch/$USER/singularity_container/overlay-50G-10M.ext3:ro \
-    /share/apps/images/cuda12.8.1-cudnn9.8.0-ubuntu24.04.2.sif \
-    /bin/bash -c '
-        export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
-        export REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
-        export CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
-        export PATH="/opt/slurm/bin:$PATH"
-        export MASTER_PORT='"$MASTER_PORT"'
-        export STOP_FILE='"$STOP_FILE"'
-        unset XLA_FLAGS
-        unset CUDA_CACHE_PATH
-        source /ext3/env.sh
-        cd '"$REPO_ROOT"'/examples/train
-        python train_ocean_diffusion.py '"$EXTRA_ARGS"'
-    ' &
+# ── Container settings ───────────────────────────────────────────────────────
+# Defaults are the NYU Greene values; override any of them by exporting the
+# variable before submitting (or via --export on sbatch).  To run WITHOUT a
+# container entirely — e.g. on a site where torch is provided by a module or a
+# conda env — set OBOTTLE_SIF="" and the script execs python directly.
+OBOTTLE_SIF="${OBOTTLE_SIF-/share/apps/images/cuda12.8.1-cudnn9.8.0-ubuntu24.04.2.sif}"
+OBOTTLE_OVERLAY="${OBOTTLE_OVERLAY-/scratch/$USER/singularity_container/overlay-50G-10M.ext3:ro}"
+# Sourced inside the container to put python on PATH (Greene's overlay convention).
+OBOTTLE_ENV_SETUP="${OBOTTLE_ENV_SETUP-/ext3/env.sh}"
+
+# Bind mounts: only include paths that actually exist on this host, so the
+# same script works on machines without /opt/slurm, /var/run/munge, /scratch.
+BINDS=""
+for d in /opt/slurm /var/run/munge /scratch; do
+    [ -e "$d" ] && BINDS="$BINDS --bind $d:$d"
+done
+
+# The payload is identical whether or not we wrap it in a container.
+read -r -d '' INNER_CMD <<INNER
+    export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+    export REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+    export CURL_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
+    export PATH="/opt/slurm/bin:\$PATH"
+    export MASTER_PORT=${MASTER_PORT}
+    export STOP_FILE=${STOP_FILE}
+    unset XLA_FLAGS
+    unset CUDA_CACHE_PATH
+    [ -n "${OBOTTLE_ENV_SETUP}" ] && [ -f "${OBOTTLE_ENV_SETUP}" ] && source "${OBOTTLE_ENV_SETUP}"
+    cd ${REPO_ROOT}/examples/train
+    python train_ocean_diffusion.py ${EXTRA_ARGS}
+INNER
+
+if [ -n "$OBOTTLE_SIF" ]; then
+    OVERLAY_ARG=""
+    [ -n "$OBOTTLE_OVERLAY" ] && OVERLAY_ARG="--overlay ${OBOTTLE_OVERLAY}"
+    echo "[INFO] Container: $OBOTTLE_SIF"
+    echo "[INFO] Binds:${BINDS:- (none)}"
+    singularity exec --nv \
+        $BINDS \
+        $BIND_CA \
+        $OVERLAY_ARG \
+        "$OBOTTLE_SIF" \
+        /bin/bash -c "$INNER_CMD" &
+else
+    echo "[INFO] OBOTTLE_SIF is empty — running directly, no container."
+    /bin/bash -c "$INNER_CMD" &
+fi
 CHILD_PID=$!
 
 # Forward SIGUSR1 and SIGTERM into the Singularity process tree so Python's

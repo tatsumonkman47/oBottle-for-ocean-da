@@ -102,7 +102,13 @@ for i in $(seq 1 "$N_JOBS"); do
     LEG_EXTRA="$(echo "$LEG_EXTRA" | xargs)"  # trim whitespace
 
     # ── Build the sbatch command ──────────────────────────────────────────
-    SBATCH_CMD=(sbatch)
+    # The batch script's own #SBATCH --output/--error are relative to the
+    # submission directory; pass absolute paths so a chain launched from
+    # anywhere still lands its logs in examples/train/logs/.
+    mkdir -p "${SCRIPT_DIR}/logs"
+    SBATCH_CMD=(sbatch
+        --output="${SCRIPT_DIR}/logs/train_ocean_diffusion_%j.out"
+        --error="${SCRIPT_DIR}/logs/train_ocean_diffusion_%j.err")
     if [[ -n "$PREV_JOB_ID" ]]; then
         # afterany: start the next job regardless of how the previous one ended
         # (clean exit, timeout kill, OOM, etc.).  The batch script checks the

@@ -34,7 +34,8 @@ examples/train/                # training scripts + experiment configs
 
 src/ocean_diffusion/           # reusable package (installed by `pip install -e .`)
 ├── config.py     # Config dataclass + load_config()
-├── datasets.py   # OceanDataset, _RandomTimeLLCWrapper, LLC4320Adapter, build_dataset
+├── datasets.py   # OceanDataset, _RandomTimeLLCWrapper, LLC4320Adapter
+├── registry.py   # build_dataset + register_dataset (cfg.dataset dispatch)
 └── utils.py      # sinusoidal_time_encoding, get_learning_rate
 ```
 
@@ -117,17 +118,21 @@ The projection is initialised to zero so training starts from the same state as 
 
 ## Single-job runs
 
-Inside the Singularity container:
+Inside the Singularity container (or any env with torch):
 
 ```bash
-# Default config
+# Default config — synthetic data, no dataset required
 python examples/train/train_ocean_diffusion.py
+
+# Real llc4320 data (set data_dir/patch_coords_path, or OBOTTLE_DATA_DIR/
+# OBOTTLE_PATCH_COORDS; each experiment config already sets dataset=llc4320)
+python examples/train/train_ocean_diffusion.py dataset=llc4320
 
 # Multi-GPU
 torchrun --nproc_per_node=4 examples/train/train_ocean_diffusion.py
 
 # Smoke test (dummy data, two steps)
-python examples/train/train_ocean_diffusion.py use_real_data=false num_steps=2
+python examples/train/train_ocean_diffusion.py dataset=dummy num_steps=2
 ```
 
 Single SLURM job (no chaining):
