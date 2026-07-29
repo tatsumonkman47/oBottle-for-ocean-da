@@ -202,23 +202,42 @@ that matches the training patches.
 
 ## Example notebooks (`examples/notebooks/`)
 
-Install the `[notebooks]` extra first. The repo root and bundle location are
-detected from each notebook's own location, so there is nothing to edit before
-running — override with `OBOTTLE_REPO` / `OBOTTLE_BUNDLE_DIR` if your layout
-differs. (Outputs were cleared to keep the repo small.)
+Install the `[notebooks]` extra first. Paths are detected from each notebook's
+own location, so there is nothing to edit before running — override with
+`OBOTTLE_REPO` / `OBOTTLE_BUNDLE_DIR` if your layout differs. (Outputs were
+cleared to keep the repo small.)
+
+The filename prefix tells you what a notebook needs. **`0x` notebooks require
+nothing at all** — start there.
+
+### `0x` — self-contained, no downloads
+
+Run these two in order; the first writes a model file the second reads.
 
 | Notebook | What it shows |
 |----------|---------------|
-| `train_ocean_diffusion_demo.ipynb` | Minimal, data-free EDM training step (runs on CPU). |
-| `try_to_pull_llc4320_data.ipynb` | Loading llc4320 zarr + resampling obs (SWOT/nadir) onto a local tile. |
-| `sda_test.ipynb` | Score-based DA on a checkpoint: build OSSE obs → `run_inference` → PSD diagnostics. |
-| `sda_adagn.ipynb` | SDA across the per-frame adaGN checkpoints, with the reference-SDA variants. |
+| `00_train_demo.ipynb` | Train a small EDM diffusion model on synthetic "toy ocean" data, and save it. Heavily commented for newcomers. ~1 min on GPU, ~4 min on CPU. |
+| `01_sda_from_demo_checkpoint.ipynb` | Take that model and reconstruct a full field from 5% noisy observations — the complete SDA loop, scored against known truth. |
 
-> The two `sda_*` notebooks default to a small **starter bundle**
-> (`sda_starter_bundle/`): trained weights + a few example tiles + observation
-> masks, so they run without the full llc4320 dataset. The training demo runs
-> data-free on CPU; only `try_to_pull_llc4320_data.ipynb` needs your own
-> llc4320 paths.
+Together they walk through the whole method end to end with no data
+dependencies. The API calls are identical to the ones used with the production
+models, so what you learn here transfers directly.
+
+### `1x` — needs the starter bundle
+
+Pretrained llc4320 weights, real SWOT swath and cloud masks. See the bundle note
+above for how to obtain it.
+
+| Notebook | What it shows |
+|----------|---------------|
+| `10_sda_walkthrough_requires_bundle.ipynb` | Score-based DA on a pretrained checkpoint: OSSE obs → `run_inference` → PSD diagnostics. |
+| `11_sda_adagn_models_requires_bundle.ipynb` | SDA across the per-frame adaGN checkpoints, with the reference-SDA variants. |
+
+### `2x` — needs the full llc4320 archive
+
+| Notebook | What it shows |
+|----------|---------------|
+| `20_llc4320_data_requires_full_dataset.ipynb` | Loading llc4320 zarr + resampling raw SWOT/nadir observations onto a local tile. **Contains the original author's absolute paths** — replace them with your own. |
 
 > [!IMPORTANT]
 > **The ~320 MB bundle payload is not in git, and no download link is published

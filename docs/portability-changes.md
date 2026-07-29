@@ -185,7 +185,8 @@ edit before running.**
 
 Setup is split into two cells — a path bootstrap, then imports — which is both
 better structure and what removes the `E402` lint noise. Duplicated
-`sys.path.insert` lines (in `sda_adagn` and `try_to_pull_llc4320_data`) dropped.
+`sys.path.insert` lines (in what are now `11_sda_adagn_models_requires_bundle` and
+`20_llc4320_data_requires_full_dataset`) dropped.
 Markdown that said "set `REPO` in the first code cell" updated.
 
 ---
@@ -233,7 +234,7 @@ confirms the climatology swap and the dataset-layer rewrite changed no numbers.
 
 ## Still open
 
-0. **`try_to_pull_llc4320_data.ipynb` still contains absolute data paths.**
+0. **`20_llc4320_data_requires_full_dataset.ipynb` still contains absolute data paths.**
    This is the one place they remain, and it is deliberate: the cells open raw
    llc4320 zarr stores, ACSPO SST swaths, SWOT L3 files, and orbit shapefiles
    at `/scratch/tm3076/...` and `/projects/rps/kss3/...`. No portable default
@@ -254,7 +255,7 @@ confirms the climatology swap and the dataset-layer rewrite changed no numbers.
 2. **Should `build_bundle.py` ship at all?** It is now fully parameterised, but
    it only means anything to someone holding the training outputs tree.
 3. **Pre-existing lint debt** — 53 findings, all inherited from `main`
-   (undefined names in `sda_test.ipynb`, unused imports). Untouched here to keep
+   (undefined names in the bundle SDA notebooks, unused imports). Untouched here to keep
    this diff about portability.
 4. **No test suite.** The 18 checks above live in a scratch script, not in the
    repo. A `tests/` directory with the normalizer-parity test that

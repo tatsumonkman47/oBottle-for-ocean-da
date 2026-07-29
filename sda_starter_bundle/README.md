@@ -34,7 +34,12 @@ python -c "from cbottle.ocean_datasets.paths import resolve_bundle_dir; print(re
   plausible answers, so uncertainty comes for free.
 - This bundle is everything you need to try that from a small download: the
   trained weights, a few example ocean tiles to reconstruct, and satellite-style
-  observation masks. Start with `examples/notebooks/sda_test.ipynb`.
+  observation masks. Start with
+  `examples/notebooks/10_sda_walkthrough_requires_bundle.ipynb`.
+
+  No bundle yet? `examples/notebooks/00_train_demo.ipynb` and
+  `01_sda_from_demo_checkpoint.ipynb` demonstrate the same method with no
+  downloads at all.
 
 ## Contents
 
@@ -126,7 +131,8 @@ truth = truth.reshape(C, T, H, W)
 # outfields, and shape.
 ```
 
-The example notebooks `examples/notebooks/sda_test.ipynb` and `sda_adagn.ipynb`
+The example notebooks `examples/notebooks/10_sda_walkthrough_requires_bundle.ipynb`
+and `11_sda_adagn_models_requires_bundle.ipynb`
 are already wired to this bundle: they call `resolve_bundle_dir()` and load the
 checkpoint, patch, and masks from here — so they run without the llc4320 zarr
 store, with no paths to edit. Each keeps the live `LLC4320Adapter(cfg)` path as
@@ -145,7 +151,7 @@ m = (swath * 0 + 1).fillna(0).values          # (6, H, W), 1 = observed
 ssh_mask = m[[i % m.shape[0] for i in range(T)]]   # (T, H, W)
 ```
 
-`sda_adagn.ipynb` does exactly this. For quick smoke tests you can instead use
+`11_sda_adagn_models_requires_bundle.ipynb` does exactly this. For quick smoke tests you can instead use
 `ocean_inference.observations.build_random_mask`.
 
 ### `climatology/`
