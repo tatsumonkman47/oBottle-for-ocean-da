@@ -135,8 +135,8 @@ that matches the training patches.
 
 ## Example notebooks (`examples/notebooks/`)
 
-Install the `[notebooks]` extra first. Set `REPO` and your data/checkpoint paths in
-each notebook's first cell (outputs were cleared to keep the repo small).
+Install the `[notebooks]` extra first, then set `REPO` in each notebook's first
+cell (outputs were cleared to keep the repo small).
 
 | Notebook | What it shows |
 |----------|---------------|
@@ -144,6 +144,13 @@ each notebook's first cell (outputs were cleared to keep the repo small).
 | `try_to_pull_llc4320_data.ipynb` | Loading llc4320 zarr + resampling obs (SWOT/nadir) onto a local tile. |
 | `sda_test.ipynb` | Score-based DA on a checkpoint: build OSSE obs → `run_inference` → PSD diagnostics. |
 | `sda_adagn.ipynb` | SDA across the per-frame adaGN checkpoints, with the reference-SDA variants. |
+
+> The two `sda_*` notebooks default to a small **starter bundle**
+> (`sda_starter_bundle/`, git-ignored): trained weights + a few example tiles +
+> observation masks, so they run without the full llc4320 dataset. See
+> `sda_starter_bundle/README.md` to (re)build or extend it. The training demo
+> runs data-free on CPU; only `try_to_pull_llc4320_data.ipynb` needs your own
+> llc4320 paths.
 
 ## References & background
 

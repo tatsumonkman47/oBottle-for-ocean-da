@@ -1,6 +1,15 @@
 # Run artifacts
 outputs/
 outputs_old/
+
+# Exportable SDA starter bundle: track the build scripts/metadata, keep the
+# weights, masks, and example patches out (distribute those as release assets)
+sda_starter_bundle/**
+!sda_starter_bundle/README.md
+!sda_starter_bundle/MANIFEST.txt
+!sda_starter_bundle/build_bundle.py
+!sda_starter_bundle/model_metadata.json
+
 logs/
 wandb/
 *.out

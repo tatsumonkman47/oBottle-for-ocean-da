@@ -1,0 +1,11 @@
+masks/SWOT_science_6step.nc	0.41 MB
+masks/ACSPO_science_6step.nc	0.41 MB
+climatology/SST_NP_daily_climatology.nc	0.02 MB
+checkpoints/perframe_adagn_11step_mindtime1hr_joint.pt	95.1 MB	(from 381 MB training ckpt; outfields=['FULL_PACIFIC_zarr_llc4320_SSH_minus_300km_filtered_fullt', 'FULL_PACIFIC_zarr_llc4320_SST_tiles_4km_unfiltered_fullt'], T=11)
+example_patches/perframe_adagn_11step_mindtime1hr_joint/patch_042.pt	24.51 MB	target(2, 11, 16384)
+example_patches/perframe_adagn_11step_mindtime1hr_joint/patch_137.pt	24.51 MB	target(2, 11, 16384)
+example_patches/perframe_adagn_11step_mindtime1hr_joint/patch_271.pt	24.51 MB	target(2, 11, 16384)
+checkpoints/perframe_adagn_11step_mindtime1hr_sshonly.pt	95.1 MB	(from 380 MB training ckpt; outfields=['FULL_PACIFIC_zarr_llc4320_SSH_minus_300km_filtered_fullt'], T=11)
+example_patches/perframe_adagn_11step_mindtime1hr_sshonly/patch_042.pt	23.79 MB	target(1, 11, 16384)
+example_patches/perframe_adagn_11step_mindtime1hr_sshonly/patch_137.pt	23.79 MB	target(1, 11, 16384)
+example_patches/perframe_adagn_11step_mindtime1hr_sshonly/patch_271.pt	23.79 MB	target(1, 11, 16384)

@@ -1,13 +1,22 @@
-# ocean-examples
+# Ocean diffusion training (llc4320)
 
-Training example for cBottle adapted to ocean data assimilation (llc4320 SST/SSH).
-The training script is intentionally a thin entry point; reusable pieces live in
-a small local package under `src/ocean_diffusion/`.
+**What this covers.** How to *train* the diffusion models — the step before data
+assimilation. The model learns to generate realistic ocean-surface snapshots
+(SSH + SST) from the llc4320 simulation; later, `ocean_inference` uses a trained
+model to reconstruct fields from sparse observations (see the `sda_*` notebooks).
+
+If you only want to *run* SDA with an already-trained model, you don't need this
+doc — start with `sda_starter_bundle/README.md`. Read on to train your own models
+or to understand the time-conditioning options.
+
+The training script (`examples/train/train_ocean_diffusion.py`) is intentionally a
+thin entry point; the reusable pieces live in a small package under
+`src/ocean_diffusion/`.
 
 ## Layout
 
 ```
-ocean-examples/
+examples/train/                # training scripts + experiment configs
 ├── train_ocean_diffusion.py   # entry point: imports, config load, train()
 ├── train_ocean_diffusion.sh   # SLURM wrapper (Singularity, auto-resume, signal forwarding)
 ├── submit_chain.sh            # submit N sequential jobs via SLURM dependencies
@@ -20,12 +29,13 @@ ocean-examples/
 │   ├── experiment_uniform_dtime_wide.yaml # uniform over [1,6,12,24,48]
 │   ├── experiment_perframe_adagn.yaml     # per-frame adaGN + 32x32 temporal attn
 │   └── experiment_perframe_adagn_11step_fixed{1,6,12,24}hr_sshonly.yaml  # fixed-stride baselines for the non-uniform flagship
-├── src/ocean_diffusion/
-│   ├── config.py     # Config dataclass + load_config()
-│   ├── datasets.py   # OceanDataset, _RandomTimeLLCWrapper, LLC4320Adapter, build_dataset
-│   └── utils.py      # sinusoidal_time_encoding, get_learning_rate
-└── outputs/                   # per-run output dirs (timestamp + experiment_name)
+└── outputs/                   # per-run output dirs (<timestamp>_<experiment_name>)
     └── pointers/              # per-chain checkpoint pointer files
+
+src/ocean_diffusion/           # reusable package (installed by `pip install -e .`)
+├── config.py     # Config dataclass + load_config()
+├── datasets.py   # OceanDataset, _RandomTimeLLCWrapper, LLC4320Adapter, build_dataset
+└── utils.py      # sinusoidal_time_encoding, get_learning_rate
 ```
 
 ## Configuration
@@ -33,16 +43,16 @@ ocean-examples/
 Configs are layered (later sources win):
 
 1. `Config` dataclass defaults (`src/ocean_diffusion/config.py`)
-2. `config/default.yaml`
+2. `examples/train/config/default.yaml`
 3. `config=path/to/experiment.yaml` pseudo-CLI arg (optional)
 4. Remaining CLI dotlist overrides (e.g. `lr=1e-4 num_steps=50000`)
 
-Override examples:
+Override examples (run from the repo root):
 
 ```bash
-python train_ocean_diffusion.py lr=1e-4 batch_size=120
-python train_ocean_diffusion.py config=config/experiment_inverse_dtime.yaml
-python train_ocean_diffusion.py config=config/experiment_uniform_dtime.yaml num_steps=50000
+python examples/train/train_ocean_diffusion.py lr=1e-4 batch_size=120
+python examples/train/train_ocean_diffusion.py config=examples/train/config/experiment_inverse_dtime.yaml
+python examples/train/train_ocean_diffusion.py config=examples/train/config/experiment_uniform_dtime.yaml num_steps=50000
 ```
 
 Key knobs worth knowing:
@@ -61,6 +71,12 @@ Key knobs worth knowing:
 - `nonuniform_max_span_hours` — cap on the total window span. Must be `>= nonuniform_minimum_offset_hours * (time_length - 1)` so that at least `T-1` distinct non-zero grid points exist. 0 = mode not in use. At init the wrapper validates this bound and raises immediately on misconfiguration rather than failing inside a DataLoader worker.
 
 ## Variable-dtime temporal conditioning
+
+Each training sample is a short *sequence* of frames, and the gap between frames
+isn't fixed — it can be 1 hour or several days. For the model to make sense of a
+sequence it has to *know* those gaps. The four mechanisms below feed that timing
+into the network at increasing levels of detail; the last one (per-frame adaGN) is
+what the bundled models use.
 
 Four mechanisms together expose inter-frame time gaps to the network at different levels of granularity:
 
@@ -105,19 +121,19 @@ Inside the Singularity container:
 
 ```bash
 # Default config
-python ocean-examples/train_ocean_diffusion.py
+python examples/train/train_ocean_diffusion.py
 
 # Multi-GPU
-torchrun --nproc_per_node=4 ocean-examples/train_ocean_diffusion.py
+torchrun --nproc_per_node=4 examples/train/train_ocean_diffusion.py
 
 # Smoke test (dummy data, two steps)
-python ocean-examples/train_ocean_diffusion.py use_real_data=false num_steps=2
+python examples/train/train_ocean_diffusion.py use_real_data=false num_steps=2
 ```
 
 Single SLURM job (no chaining):
 
 ```bash
-sbatch ocean-examples/train_ocean_diffusion.sh
+sbatch examples/train/train_ocean_diffusion.sh
 ```
 
 ## Chained SLURM jobs
@@ -130,22 +146,31 @@ otherwise two chains will read and overwrite the same file and resume from each
 other's checkpoints.
 
 ```
-bash submit_chain.sh [N_JOBS] [RESUME_FROM] [EXTRA_ARGS] [POINTER_FILE]
+bash examples/train/submit_chain.sh [N_JOBS] [RESUME_FROM] [EXTRA_ARGS] [POINTER_FILE]
 ```
 
 - `N_JOBS` — number of jobs to chain (default 5).
 - `RESUME_FROM` — checkpoint path for job 1; leave `""` to start from scratch.
-- `EXTRA_ARGS` — verbatim OmegaConf overrides (e.g. `"config=… lr=1e-4"`).
-- `POINTER_FILE` — per-chain pointer file. Relative paths are resolved against `ocean-examples/`. Default: `outputs/latest_checkpoint.txt`.
+- `EXTRA_ARGS` — verbatim OmegaConf overrides (e.g. `"config=… lr=1e-4"`). Paths
+  here (like `config=config/…`) resolve against `examples/train/`, the directory
+  the job runs in.
+- `POINTER_FILE` — per-chain pointer file. Relative paths are resolved against `examples/train/` (the script's own directory). Default: `outputs/latest_checkpoint.txt`.
+
+> **Note on the example configs below.** The chaining mechanics are general, but
+> several configs used in the examples that follow — `experiment_inverse_dtime*`,
+> `experiment_uniform_dtime*`, `experiment_dtime12_*`, and the `*_span504` branch —
+> come from the original research project and are **not shipped** in this trimmed
+> repo. They still illustrate the workflow; just substitute a config that exists
+> (see `examples/train/config/`, e.g. the `experiment_perframe_adagn_*` set).
 
 ### Single chain
 
 ```bash
 # 5 jobs, train from scratch, default config
-bash ocean-examples/submit_chain.sh 5
+bash examples/train/submit_chain.sh 5
 
 # 3 jobs resuming an existing checkpoint
-bash ocean-examples/submit_chain.sh 3 \
+bash examples/train/submit_chain.sh 3 \
     /path/to/outputs/.../checkpoints/checkpoint_step40000.pt
 ```
 
@@ -155,12 +180,12 @@ These run the inverse-dtime vs uniform-dtime A/B in parallel without colliding
 on outputs, pointer files, or wandb runs:
 
 ```bash
-bash ocean-examples/submit_chain.sh 5 "" \
-    "config=ocean-examples/config/experiment_inverse_dtime.yaml" \
+bash examples/train/submit_chain.sh 5 "" \
+    "config=config/experiment_inverse_dtime.yaml" \
     outputs/pointers/inverse_dtime.txt
 
-bash ocean-examples/submit_chain.sh 5 "" \
-    "config=ocean-examples/config/experiment_uniform_dtime.yaml" \
+bash examples/train/submit_chain.sh 5 "" \
+    "config=config/experiment_uniform_dtime.yaml" \
     outputs/pointers/uniform_dtime.txt
 ```
 
@@ -187,21 +212,21 @@ letting any stride drop below ~7 %. The uniform `_wide` control stays at
 equal weights (20 % each).
 
 ```bash
-bash ocean-examples/submit_chain.sh 5 "" \
-    "config=ocean-examples/config/experiment_inverse_dtime_wide.yaml" \
+bash examples/train/submit_chain.sh 5 "" \
+    "config=config/experiment_inverse_dtime_wide.yaml" \
     outputs/pointers/inverse_dtime_wide.txt
 
-bash ocean-examples/submit_chain.sh 5 "" \
-    "config=ocean-examples/config/experiment_uniform_dtime_wide.yaml" \
+bash examples/train/submit_chain.sh 5 "" \
+    "config=config/experiment_uniform_dtime_wide.yaml" \
     outputs/pointers/uniform_dtime_wide.txt
 ```
 
 ### Extending a finished chain
 
 ```bash
-bash ocean-examples/submit_chain.sh 5 \
-    "$(cat ocean-examples/outputs/pointers/uniform_dtime.txt)" \
-    "config=ocean-examples/config/experiment_uniform_dtime.yaml" \
+bash examples/train/submit_chain.sh 5 \
+    "$(cat examples/train/outputs/pointers/uniform_dtime.txt)" \
+    "config=config/experiment_uniform_dtime.yaml" \
     outputs/pointers/uniform_dtime.txt
 ```
 
@@ -226,11 +251,11 @@ in place (the pointer is even written *before* that copy precisely because it ca
 torn mid-write), whereas `checkpoint_step*.pt` files are never rewritten once saved.
 
 ```bash
-D=ocean-examples/outputs/2026-05-26_experiment_perframe_adagn_11step_mindtime1hr_sshonly_span504
+D=examples/train/outputs/2026-05-26_experiment_perframe_adagn_11step_mindtime1hr_sshonly_span504
 mkdir -p "$D/checkpoints"
-cp ocean-examples/outputs/2026-05-13_19-54-34_experiment_perframe_adagn_11step_mindtime1hr_sshonly/checkpoints/checkpoint_step140000.pt \
+cp examples/train/outputs/2026-05-13_19-54-34_experiment_perframe_adagn_11step_mindtime1hr_sshonly/checkpoints/checkpoint_step140000.pt \
    "$D/checkpoints/"
-bash ocean-examples/submit_chain.sh 5 \
+bash examples/train/submit_chain.sh 5 \
     "$D/checkpoints/checkpoint_step140000.pt" \
     "config=config/experiment_perframe_adagn_11step_mindtime1hr_sshonly_span504.yaml" \
     outputs/pointers/perframe_adagn_11step_mindtime1hr_sshonly_span504.txt
@@ -278,7 +303,7 @@ covers ~140k steps from scratch at ~20k steps/day-leg:
 ```bash
 for STRIDE in 1 6 12 24; do
   NAME="experiment_perframe_adagn_11step_fixed${STRIDE}hr_sshonly"
-  bash ocean-examples/submit_chain.sh 10 "" \
+  bash examples/train/submit_chain.sh 10 "" \
       "config=config/${NAME}.yaml" \
       "outputs/pointers/${NAME}.txt"
 done
@@ -292,11 +317,11 @@ chains.
 ### ConFIG ablation (dtime=12 baseline vs conflict-free)
 
 ```bash
-bash ocean-examples/submit_chain.sh 5 "" \
+bash examples/train/submit_chain.sh 5 "" \
     "config=config/experiment_dtime12_conflict_free.yaml" \
     outputs/pointers/dtime12_conflict_free.txt
 
-bash ocean-examples/submit_chain.sh 5 "" \
+bash examples/train/submit_chain.sh 5 "" \
     "config=config/experiment_dtime12_baseline.yaml" \
     outputs/pointers/dtime12_baseline.txt
 ```
@@ -313,7 +338,7 @@ This is transparent — no user action required.  If you need to manually trigge
 a graceful stop for a running job, create the stop file yourself:
 
 ```bash
-touch ocean-examples/outputs/stop_<SLURM_JOB_ID>
+touch examples/train/outputs/stop_<SLURM_JOB_ID>
 ```
 
 The job will save a checkpoint within `log_every` training steps and exit.
@@ -350,11 +375,12 @@ finds nothing.
 
 ## Posterior inference (score-based DA)
 
-Trained checkpoints are consumed by the sibling `ocean-inference/` package,
-which wraps `EDMPrecond(SongUNet)` as an `azula.Denoiser` and runs MMPS-guided
-posterior sampling against OSSE observations. See `../ocean-inference/README.md`
-for the usage summary and `../OCEAN_INFERENCE_PLAN.md` for the design
-rationale / deferred items.
+Trained checkpoints are consumed by the `ocean_inference` package
+(`src/ocean_inference/`), which wraps `EDMPrecond(SongUNet)` as an
+`azula.Denoiser` and runs MMPS-guided posterior sampling against OSSE
+observations. For runnable examples see the `sda_*` notebooks in
+`examples/notebooks/` and the ready-to-go `sda_starter_bundle/` (its `README.md`
+explains the weights, example tiles, and observation masks).
 
 ## Reproducibility notes
 

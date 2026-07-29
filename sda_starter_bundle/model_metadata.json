@@ -1,0 +1,110 @@
+{
+  "perframe_adagn_11step_mindtime1hr_joint": {
+    "checkpoint_step": 285000,
+    "experiment_name": "experiment_perframe_adagn_11step_mindtime1hr",
+    "model_channels": 96,
+    "channel_mult": [
+      1,
+      2,
+      2,
+      2
+    ],
+    "num_blocks": 2,
+    "attn_resolutions": [
+      16
+    ],
+    "temporal_attn_resolutions": [
+      16,
+      32
+    ],
+    "H": 128,
+    "W": 128,
+    "time_length": 11,
+    "num_channels": 2,
+    "label_dim": 8,
+    "span_label_channels": 0,
+    "temporal_offset_channels": 32,
+    "calendar_embed_channels": 8,
+    "use_per_frame_adagn": true,
+    "time_sampling_mode": "nonuniform_offsets",
+    "random_time_sampling": true,
+    "llc_dtime": 12,
+    "llc_dtime_choices": [
+      12
+    ],
+    "nonuniform_minimum_offset_hours": 1,
+    "nonuniform_max_span_hours": 336.0,
+    "dropout": 0.0,
+    "ema_decay": 0.999,
+    "lr": 0.0002,
+    "batch_size": 60,
+    "sigma_data": 1.0,
+    "sigma_min": 0.0002,
+    "sigma_max": 200.0,
+    "noise_distribution": "log_uniform",
+    "num_steps": 2000000,
+    "seed": 42,
+    "infields": [
+      "SSH",
+      "SST"
+    ],
+    "outfields": [
+      "SSH",
+      "SST"
+    ],
+    "source_experiment_dir": "2026-05-07_07-53-52_experiment_perframe_adagn_11step_mindtime1hr"
+  },
+  "perframe_adagn_11step_mindtime1hr_sshonly": {
+    "checkpoint_step": 195000,
+    "experiment_name": "experiment_perframe_adagn_11step_mindtime1hr_sshonly",
+    "model_channels": 96,
+    "channel_mult": [
+      1,
+      2,
+      2,
+      2
+    ],
+    "num_blocks": 2,
+    "attn_resolutions": [
+      16
+    ],
+    "temporal_attn_resolutions": [
+      16,
+      32
+    ],
+    "H": 128,
+    "W": 128,
+    "time_length": 11,
+    "num_channels": 1,
+    "label_dim": 8,
+    "span_label_channels": 0,
+    "temporal_offset_channels": 32,
+    "calendar_embed_channels": 8,
+    "use_per_frame_adagn": true,
+    "time_sampling_mode": "nonuniform_offsets",
+    "random_time_sampling": true,
+    "llc_dtime": 12,
+    "llc_dtime_choices": [
+      12
+    ],
+    "nonuniform_minimum_offset_hours": 1,
+    "nonuniform_max_span_hours": 336.0,
+    "dropout": 0.0,
+    "ema_decay": 0.999,
+    "lr": 0.0002,
+    "batch_size": 60,
+    "sigma_data": 1.0,
+    "sigma_min": 0.0002,
+    "sigma_max": 200.0,
+    "noise_distribution": "log_uniform",
+    "num_steps": 2000000,
+    "seed": 42,
+    "infields": [
+      "SSH"
+    ],
+    "outfields": [
+      "SSH"
+    ],
+    "source_experiment_dir": "2026-05-13_19-54-34_experiment_perframe_adagn_11step_mindtime1hr_sshonly"
+  }
+}
